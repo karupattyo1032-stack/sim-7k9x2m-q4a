@@ -614,7 +614,10 @@
           addLog(`${att.name}(${aRC.r + 1},${aRC.c + 1})[${att.power}] ＞ ${def.name}(${dRC.r + 1},${dRC.c + 1})[合算${defInfo.total}] 撃破！`);
           state.grid[defIdx] = null;
         } else if (att.power === defInfo.total) {
-          addLog(`${att.name}[${att.power}] ＝ ${def.name}[合算${defInfo.total}] 拮抗（変動なし）`);
+          addLog(`${att.name}(${aRC.r + 1},${aRC.c + 1})[${att.power}] ＝ ${def.name}(${dRC.r + 1},${dRC.c + 1})[合算${defInfo.total}] 相打ち（両方撃破）！`);
+          state.grid[attIdx] = null;
+          state.grid[defIdx] = null;
+          if (selectedCell === attIdx) selectedCell = null;
         } else {
           addLog(`${att.name}[${att.power}] ＜ ${def.name}[合算${defInfo.total}] 弾き返し`);
         }
