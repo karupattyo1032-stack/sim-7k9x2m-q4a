@@ -170,7 +170,7 @@
             <div class="rounded-xl bg-slate-950/70 p-2.5 text-[11px] leading-relaxed text-slate-300">
               <div><span class="font-bold text-emerald-300">ウェッジ</span>：縦並びで先頭リーチ＋1</div>
               <div><span class="font-bold text-emerald-300">チェイン</span>：横隣接で合算＋1</div>
-              <div><span class="font-bold text-amber-300">コスト</span>：2ターン毎に目安+2（最大10）、後攻初期3、移動前全回復</div>
+              <div><span class="font-bold text-amber-300">コスト</span>：毎ターン目安+2（最大10）、後攻初期3、移動前全回復</div>
             </div>
           </div>
         </div>
@@ -300,8 +300,22 @@
       ];
 
       function getMaxCostForTurn(turn) {
-        const step = Math.floor((Math.max(1, turn) - 1) / 2);
+        const step = Math.max(1, turn) - 1;
         return Math.min(10, 2 + step * 2);
+      }
+
+      function getInitialCostForPlayer(player, turn) {
+        const cap = getMaxCostForTurn(turn);
+        if (player === 'B') {
+          return Math.min(10, Math.max(3, cap));
+        }
+        return cap;
+      }
+
+      function getNextCapTurn(turn) {
+        const cap = getMaxCostForTurn(turn);
+        if (cap >= 10) return null;
+        return turn + 1;
       }
 
       function getInitialCostForPlayer(player, turn) {
@@ -634,10 +648,12 @@
         const turnCap = getMaxCostForTurn(state.turn);
         const nextCap = 10;
         p.maxCost = nextCap;
-        const recovery = state.activePlayer === 'B' && state.turn === 1
+        const baseRecovery = state.activePlayer === 'B' && state.turn === 1
           ? Math.max(3, turnCap)
           : turnCap;
-        p.cost = Math.min(nextCap, recovery);
+        // 毎ターン確実に回復させる（残コストがあっても最低baseRecovery以上、最大nextCapまで回復）
+        const nextCost = Math.min(nextCap, Math.max(p.cost ?? 0, baseRecovery));
+        p.cost = nextCost;
         if (prevCap !== nextCap) {
           addLog(`最大コスト ${nextCap}（今ターン目安 ${turnCap}）・${reasonLabel}（${p.cost}/${p.maxCost}）`);
         } else {
@@ -697,7 +713,9 @@
         });
         state.phaseIndex = 3;
         mode = 'move';
-        applyCostRecoveryForActivePlayer('ターン開始・移動前全回復');
+        // ターンが回ってきたプレイヤーのコストをリセット＆回復
+        state.players[state.activePlayer].cost = 0;
+        applyCostRecoveryForActivePlayer('ターン開始・コスト回復');
         render();
       }
 
