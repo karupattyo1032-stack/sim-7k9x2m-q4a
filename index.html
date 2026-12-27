@@ -42,6 +42,15 @@
         <button id="btn-reset" class="rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/25">
           初期化
         </button>
+        <label class="flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-200">
+          <input id="toggle-ai" type="checkbox" class="accent-amber-400" checked />
+          <span>AI自動操作</span>
+        </label>
+        <select id="select-ai-side" class="rounded-xl border border-slate-700 bg-slate-800 px-2 py-1.5 text-xs text-slate-200">
+          <option value="B" selected>AI: B</option>
+          <option value="A">AI: A</option>
+          <option value="BOTH">AI: 両方</option>
+        </select>
       </div>
     </header>
 
@@ -359,308 +368,105 @@
       let selectedCell = null;
       let hoverTarget = null;
       let toastTimer = null;
+      let aiTimer = null;
+      let aiBusy = false;
 
-      function showToast(msg) {
-        const el = document.getElementById('toast');
-        el.textContent = msg;
-        el.classList.remove('hidden');
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+      function isAiTurn() {
+        const el = document.getElementById('toggle-ai');
+        const sideEl = document.getElementById('select-ai-side');
+        if (!el || !el.checked || state.winner) return false;
+        const side = sideEl ? sideEl.value : 'B';
+        return side === 'BOTH' || side === state.activePlayer;
       }
 
-      function addLog(msg) {
-        const prefix = `[T${state.turn} ${state.activePlayer}] `;
-        state.logs.unshift(prefix + msg);
-        if (state.logs.length > 200) state.logs.length = 200;
+      function scheduleAiTurn() {
+        clearTimeout(aiTimer);
+        if (!isAiTurn() || aiBusy) return;
+        aiTimer = setTimeout(runAiTurn, 450);
       }
 
-      function opponentOf(p) {
-        return p === 'A' ? 'B' : 'A';
-      }
+      function runAiTurn() {
+        if (!isAiTurn() || aiBusy) return;
+        aiBusy = true;
+        try {
+          const me = state.activePlayer;
+          const opp = opponentOf(me);
 
-      function toRC(idx) {
-        return { r: Math.floor(idx / 3), c: idx % 3 };
-      }
-
-      function toIdx(r, c) {
-        return r * 3 + c;
-      }
-
-      function getOrthNeighbors(idx) {
-        const { r, c } = toRC(idx);
-        const res = [];
-        if (r > 0) res.push(toIdx(r - 1, c));
-        if (r < 3) res.push(toIdx(r + 1, c));
-        if (c > 0) res.push(toIdx(r, c - 1));
-        if (c < 2) res.push(toIdx(r, c + 1));
-        return res;
-      }
-
-      function getEffectiveRange(idx, unit) {
-        let range = unit.range;
-        const formation = state.players[unit.owner].formation;
-        if (formation === 'wedge') {
-          const { r, c } = toRC(idx);
-          const dir = unit.owner === 'A' ? 1 : -1;
-          const nextR = r + dir;
-          if (nextR >= 0 && nextR < 4) {
-            const frontUnit = state.grid[toIdx(nextR, c)];
-            if (frontUnit && frontUnit.owner === unit.owner) {
-              range += 1;
+          // 1. 移動（可能な自軍ユニットを前進優先で1回移動）
+          if (state.moveRemaining > 0) {
+            let bestMove = null;
+            for (let idx = 0; idx < 12; idx++) {
+              const u = state.grid[idx];
+              if (!u || u.owner !== me) continue;
+              const targets = getMoveTargets(idx);
+              for (const t of targets) {
+                const { r } = toRC(t.index);
+                const score = me === 'A' ? r : (3 - r);
+                if (!bestMove || score > bestMove.score) {
+                  bestMove = { from: idx, to: t.index, score };
+                }
+              }
+            }
+            if (bestMove) {
+              selectedCell = bestMove.from;
+              executeMove(bestMove.from, bestMove.to);
             }
           }
-        }
-        return range;
-      }
 
-      function getDefenseSum(idx) {
-        const unit = state.grid[idx];
-        if (!unit) return { total: 0, contributors: [] };
-        const owner = unit.owner;
-        const formation = state.players[owner].formation;
-        const neighbors = getOrthNeighbors(idx);
-        let total = unit.power;
-        const contributors = [idx];
-        let hasHorizAlly = false;
+          // 2. 召喚（コスト内で召喚可能なマスへ順次配置）
+          const maxSummons = state.summonLimitMode === 'unlimited' ? 6 : 3;
+          let safety = 0;
+          while ((state.summonCountThisTurn || 0) < maxSummons && safety++ < 20) {
+            const p = state.players[me];
+            const candidates = TEMPLATES
+              .filter((t) => t.cost <= p.cost)
+              .sort((a, b) => b.cost - a.cost);
+            let placed = false;
+            for (const tpl of candidates) {
+              selectedTemplateId = tpl.id;
+              const spots = [];
+              for (let idx = 0; idx < 12; idx++) {
+                if (canSummonAt(idx, me, tpl)) spots.push(idx);
+              }
+              if (spots.length > 0) {
+                const targetIdx = spots[Math.floor(Math.random() * spots.length)];
+                executeSummon(targetIdx);
+                placed = true;
+                break;
+              }
+            }
+            if (!placed) break;
+          }
 
-        for (const nIdx of neighbors) {
-          const nUnit = state.grid[nIdx];
-          if (nUnit && nUnit.owner === owner) {
-            total += nUnit.power;
-            contributors.push(nIdx);
-            if (toRC(nIdx).r === toRC(idx).r) {
-              hasHorizAlly = true;
+          // 3. 攻撃（直接攻撃＞撃破/相打ち可能な敵マス）
+          for (let attIdx = 0; attIdx < 12; attIdx++) {
+            const att = state.grid[attIdx];
+            if (!att || att.owner !== me || att.dull || att.attacked) continue;
+            selectedCell = attIdx;
+            if (canAttackPlayer(attIdx, opp)) {
+              executeAttackPlayer(attIdx, opp);
+              if (state.winner) break;
+              continue;
+            }
+            let bestTarget = null;
+            for (let defIdx = 0; defIdx < 12; defIdx++) {
+              if (!canAttackCell(attIdx, defIdx)) continue;
+              const defInfo = getDefenseSum(defIdx);
+              const score = att.power - defInfo.total;
+              if (score >= 0 && (!bestTarget || score > bestTarget.score)) {
+                bestTarget = { defIdx, score };
+              }
+            }
+            if (bestTarget) {
+              executeAttackCell(attIdx, bestTarget.defIdx);
             }
           }
-        }
-        if (formation === 'chain' && hasHorizAlly) {
-          total += 1;
-        }
-        return { total, contributors };
-      }
 
-      function getMoveTargets(fromIdx) {
-        const unit = state.grid[fromIdx];
-        if (!unit || unit.owner !== state.activePlayer) return [];
-        if (unit.dull || unit.moved || state.moveRemaining <= 0) return [];
-        const { r, c } = toRC(fromIdx);
-        const forwardRowDelta = unit.owner === 'A' ? 1 : -1;
-        const targets = [];
-
-        for (const dir of unit.dirs) {
-          let nr = r;
-          let nc = c;
-          if (dir === 'F') nr += forwardRowDelta;
-          else if (dir === 'B') nr -= forwardRowDelta;
-          else if (dir === 'L') nc -= 1;
-          else if (dir === 'R') nc += 1;
-
-          if (nr >= 0 && nr < 4 && nc >= 0 && nc < 3) {
-            const tIdx = toIdx(nr, nc);
-            if (state.grid[tIdx] === null) {
-              targets.push({ index: tIdx, dir });
-            }
+          if (!state.winner) {
+            endTurn();
           }
-        }
-        return targets;
-      }
-
-      function hasAllyOnRow1(owner) {
-        const homeRow1 = owner === 'A' ? 0 : 3;
-        for (let c = 0; c < 3; c++) {
-          const u = state.grid[toIdx(homeRow1, c)];
-          if (u && u.owner === owner) return true;
-        }
-        return false;
-      }
-
-      // 自陣1列目の特定列（c）に敵魔物がいるか
-      function hasEnemyOnRow1Col(owner, col) {
-        const homeRow1 = owner === 'A' ? 0 : 3;
-        const enemy = opponentOf(owner);
-        const u = state.grid[toIdx(homeRow1, col)];
-        return Boolean(u && u.owner === enemy);
-      }
-
-      function getSummonCheck(idx, owner, tpl) {
-        if (state.winner) return { ok: false, reason: '決着済み' };
-        if (state.summonLimitMode === '3' && (state.summonCountThisTurn || 0) >= 3) {
-          return { ok: false, reason: '召喚回数上限（3体/ターン）' };
-        }
-        if (state.grid[idx] !== null) return { ok: false, reason: '配置済みマス' };
-
-        const p = state.players[owner];
-        if (p.cost < tpl.cost) return { ok: false, reason: `コスト不足（必要 ${tpl.cost} / 所持 ${p.cost}）` };
-
-        const { r, c } = toRC(idx);
-        const homeRow1 = owner === 'A' ? 0 : 3;
-        const homeRow2 = owner === 'A' ? 1 : 2;
-        if (r === homeRow1) return { ok: true, reason: '召喚可能（1列目）' };
-
-        // 侵入された列の2列目のみ解禁（コスト制限なし）
-        if (r === homeRow2 && hasEnemyOnRow1Col(owner, c)) {
-          return { ok: true, reason: '召喚可能（侵入列2列目解禁）' };
-        }
-
-        if (state.summonMode === 'row2_free' && r === homeRow2) return { ok: true, reason: '召喚可能（2列目自由）' };
-        if (state.summonMode === 'row2_cond' && r === homeRow2) {
-          if (hasAllyOnRow1(owner) || tpl.cost <= 4) {
-            return { ok: true, reason: '召喚可能（2列目条件達成）' };
-          }
-          return { ok: false, reason: '2列目条件未達（1列目に自軍なし・コスト5以上）' };
-        }
-        return { ok: false, reason: '召喚範囲外' };
-      }
-
-      function canSummonAt(idx, owner, tpl) {
-        return getSummonCheck(idx, owner, tpl).ok;
-      }
-
-      function getManhattanDist(aIdx, bIdx) {
-        const a = toRC(aIdx);
-        const b = toRC(bIdx);
-        return Math.abs(a.r - b.r) + Math.abs(a.c - b.c);
-      }
-
-      function canAttackCell(attIdx, defIdx) {
-        const att = state.grid[attIdx];
-        const def = state.grid[defIdx];
-        if (!att || !def) return false;
-        if (att.owner === def.owner || att.dull || att.attacked) return false;
-        const dist = getManhattanDist(attIdx, defIdx);
-        const effRange = getEffectiveRange(attIdx, att);
-        if (dist > effRange) return false;
-
-        const hasEnemyBlocker = state.grid.some(
-          (u) => u && u.owner === def.owner && u.blocker
-        );
-        if (hasEnemyBlocker && !def.blocker && effRange === 1) {
-          return false;
-        }
-        return true;
-      }
-
-      function canAttackPlayer(attIdx, targetPlayer) {
-        const att = state.grid[attIdx];
-        if (!att || att.owner === targetPlayer || att.dull || att.attacked) return false;
-        const { r } = toRC(attIdx);
-        const effRange = getEffectiveRange(attIdx, att);
-        const distToEdge = targetPlayer === 'B' ? (4 - r) : (r + 1);
-        return distToEdge <= effRange;
-      }
-
-      function executeMove(fromIdx, toIndex) {
-        if (state.winner) return;
-        const unit = state.grid[fromIdx];
-        if (!unit || unit.owner !== state.activePlayer) return;
-        const valid = getMoveTargets(fromIdx).some((t) => t.index === toIndex);
-        if (!valid) return;
-
-        state.grid[toIndex] = { ...unit, moved: true };
-        state.grid[fromIdx] = null;
-        state.moveRemaining = Math.max(0, state.moveRemaining - 1);
-        selectedCell = toIndex;
-
-        const a = toRC(fromIdx);
-        const b = toRC(toIndex);
-        addLog(`${unit.name}が (${a.r + 1},${a.c + 1})→(${b.r + 1},${b.c + 1}) へ移動`);
-        render();
-      }
-
-      function executeSummon(idx) {
-        if (state.winner) return;
-        const tpl = TEMPLATES.find((t) => t.id === selectedTemplateId) || TEMPLATES[0];
-        const p = state.players[state.activePlayer];
-        const check = getSummonCheck(idx, state.activePlayer, tpl);
-        if (!check.ok) {
-          showToast(`召喚不可：${check.reason}`);
-          return;
-        }
-        p.cost -= tpl.cost;
-        state.summonCountThisTurn = (state.summonCountThisTurn || 0) + 1;
-        state.grid[idx] = {
-          id: tpl.id,
-          name: tpl.name,
-          owner: state.activePlayer,
-          cost: tpl.cost,
-          power: tpl.power,
-          range: tpl.range,
-          blocker: tpl.blocker,
-          dirs: [...tpl.dirs],
-          dull: true,
-          moved: false,
-          attacked: false,
-        };
-        const { r, c } = toRC(idx);
-        selectedCell = idx;
-        addLog(`${tpl.name}を召喚 (${r + 1},${c + 1}) コスト-${tpl.cost}（残${p.cost}）`);
-        render();
-      }
-
-      function executeAttackCell(attIdx, defIdx) {
-        if (state.winner) return;
-        const att = state.grid[attIdx];
-        const def = state.grid[defIdx];
-        if (!canAttackCell(attIdx, defIdx)) {
-          showToast('射程外または攻撃不可です');
-          return;
-        }
-        const defInfo = getDefenseSum(defIdx);
-        att.attacked = true;
-        const aRC = toRC(attIdx);
-        const dRC = toRC(defIdx);
-
-        if (att.power > defInfo.total) {
-          addLog(`${att.name}(${aRC.r + 1},${aRC.c + 1})[${att.power}] ＞ ${def.name}(${dRC.r + 1},${dRC.c + 1})[合算${defInfo.total}] 撃破！`);
-          state.grid[defIdx] = null;
-        } else if (att.power === defInfo.total) {
-          addLog(`${att.name}(${aRC.r + 1},${aRC.c + 1})[${att.power}] ＝ ${def.name}(${dRC.r + 1},${dRC.c + 1})[合算${defInfo.total}] 相打ち（両方撃破）！`);
-          state.grid[attIdx] = null;
-          state.grid[defIdx] = null;
-          if (selectedCell === attIdx) selectedCell = null;
-        } else {
-          addLog(`${att.name}[${att.power}] ＜ ${def.name}[合算${defInfo.total}] 弾き返し`);
-        }
-        render();
-      }
-
-      function executeAttackPlayer(attIdx, targetPlayer) {
-        if (state.winner) return;
-        const att = state.grid[attIdx];
-        if (!canAttackPlayer(attIdx, targetPlayer)) {
-          showToast('プレイヤーへ射程が届きません');
-          return;
-        }
-        att.attacked = true;
-        const p = state.players[targetPlayer];
-        p.life = Math.max(0, p.life - 1);
-        p.cost = Math.min(p.maxCost ?? 10, p.cost + 1);
-        const aRC = toRC(attIdx);
-        addLog(`${att.name}(${aRC.r + 1},${aRC.c + 1}) → プレイヤー${targetPlayer} ライフ-1（残${p.life}・被弾ドロー/コスト+1）`);
-
-        if (p.life <= 0) {
-          state.winner = state.activePlayer;
-          addLog(`決着！プレイヤー ${state.winner} の勝利`);
-        }
-        render();
-      }
-
-      function applyCostRecoveryForActivePlayer(reasonLabel) {
-        const p = state.players[state.activePlayer];
-        const prevCap = p.maxCost ?? 10;
-        const turnCap = getMaxCostForTurn(state.turn);
-        const nextCap = 10;
-        p.maxCost = nextCap;
-        const baseRecovery = state.activePlayer === 'B' && state.turn === 1
-          ? Math.max(3, turnCap)
-          : turnCap;
-        // 毎ターン確実に回復させる（残コストがあっても最低baseRecovery以上、最大nextCapまで回復）
-        const nextCost = Math.min(nextCap, Math.max(p.cost ?? 0, baseRecovery));
-        p.cost = nextCost;
-        if (prevCap !== nextCap) {
-          addLog(`最大コスト ${nextCap}（今ターン目安 ${turnCap}）・${reasonLabel}（${p.cost}/${p.maxCost}）`);
-        } else {
-          addLog(`${reasonLabel}（${p.cost}/${p.maxCost}）`);
+        } finally {
+          aiBusy = false;
         }
       }
 
@@ -1013,6 +819,7 @@
           .map((line) => `<div class="rounded bg-slate-900/80 px-2 py-1">${line}</div>`)
           .join('');
         document.getElementById('log-count').textContent = `${state.logs.length}件`;
+        scheduleAiTurn();
       }
 
       function copyText(text, okMsg) {
@@ -1120,6 +927,7 @@
       });
 
       document.getElementById('btn-reset').addEventListener('click', () => {
+        clearTimeout(aiTimer);
         state = createInitialState();
         selectedCell = null;
         hoverTarget = null;
@@ -1127,6 +935,14 @@
         location.hash = '';
         render();
         showToast('盤面を初期化しました');
+      });
+
+      document.getElementById('toggle-ai').addEventListener('change', () => {
+        scheduleAiTurn();
+      });
+
+      document.getElementById('select-ai-side').addEventListener('change', () => {
+        scheduleAiTurn();
       });
 
       if (location.hash && location.hash.startsWith('#state=')) {
