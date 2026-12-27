@@ -186,7 +186,7 @@
 
         <div class="rounded-2xl border border-slate-800 bg-slate-900/85 p-4 shadow">
           <div class="flex items-center justify-between">
-            <h2 class="text-sm font-bold text-amber-300">ユニット一覧（10種）</h2>
+            <h2 class="text-sm font-bold text-amber-300">ユニット一覧（12種）</h2>
             <span class="text-[11px] text-slate-400">選択して召喚</span>
           </div>
           <div id="unit-pool" class="mt-3 max-h-[420px] space-y-2 overflow-y-auto pr-1"></div>
@@ -301,16 +301,63 @@
         { id: 'U-03', name: 'ガーディアン 03', cost: 2, power: 2, range: 1, blocker: true,  dirs: ['F', 'B', 'L', 'R'] },
         { id: 'U-04', name: 'アーチャー 04', cost: 3, power: 2, range: 2, blocker: false, dirs: ['L', 'R'] },
         { id: 'U-05', name: 'ナイト 05', cost: 3, power: 3, range: 1, blocker: false, dirs: ['F', 'B', 'L', 'R'] },
-        { id: 'U-06', name: 'ウォール 06', cost: 4, power: 4, range: 1, blocker: true,  dirs: ['L', 'R'] },
-        { id: 'U-07', name: 'スナイパー 07', cost: 5, power: 4, range: 2, blocker: false, dirs: ['F', 'B', 'L', 'R'] },
-        { id: 'U-08', name: 'ヴァンガード 08', cost: 6, power: 5, range: 1, blocker: true,  dirs: ['F', 'L', 'R'] },
-        { id: 'U-09', name: 'ランサー 09', cost: 7, power: 6, range: 2, blocker: false, dirs: ['F', 'L', 'R'] },
-        { id: 'U-10', name: 'タイタン 10', cost: 8, power: 7, range: 2, blocker: true,  dirs: ['F', 'B', 'L', 'R'] },
+        { id: 'U-06', name: 'ウォール 06', cost: 4, power: 3, range: 1, blocker: true,  dirs: ['L', 'R'] },
+        { id: 'U-07', name: 'スナイパー 07', cost: 5, power: 3, range: 2, blocker: false, dirs: ['F', 'B', 'L', 'R'] },
+        { id: 'U-08', name: 'ヴァンガード 08', cost: 6, power: 4, range: 1, blocker: true,  dirs: ['F', 'L', 'R'] },
+        { id: 'U-09', name: 'ランサー 09', cost: 7, power: 5, range: 2, blocker: false, dirs: ['F', 'L', 'R'] },
+        { id: 'U-10', name: 'タイタン 10', cost: 8, power: 5, range: 2, blocker: true,  dirs: ['F', 'B', 'L', 'R'] },
+        { id: 'U-11', name: 'ピケット 11', cost: 2, power: 1, range: 1, blocker: true,  dirs: ['F', 'B'] },
+        { id: 'U-12', name: 'ボルト 12', cost: 4, power: 3, range: 2, blocker: false, dirs: ['F', 'R'] },
       ];
+
+      // ユニットごとの簡素なSVGアイコンを生成（合算・盾・射程の視覚化）
+      function getUnitIconSvg(unit) {
+        const stroke = unit.blocker ? '#7dd3fc' : '#fcd34d';
+        const fill = unit.blocker ? 'rgba(14,165,233,0.18)' : 'rgba(251,191,36,0.14)';
+        switch (unit.id) {
+          case 'U-01':
+            return `<svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0" fill="none" stroke="${stroke}" stroke-width="2"><path d="M12 4l6 14-6-4-6 4 6-14z"/></svg>`;
+          case 'U-02':
+            return `<svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0" fill="none" stroke="${stroke}" stroke-width="2"><path d="M4 15l5-7 4 3 7-5-2 10-7 2-7-3z"/></svg>`;
+          case 'U-03':
+            return `<svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0" fill="${fill}" stroke="${stroke}" stroke-width="2"><path d="M12 3l7 3v6c0 5-3.5 8-7 9-3.5-1-7-4-7-9V6l7-3z"/></svg>`;
+          case 'U-04':
+            return `<svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0" fill="none" stroke="${stroke}" stroke-width="2"><path d="M5 19L19 5M14 5h5v5M7 12l5 5"/></svg>`;
+          case 'U-05':
+            return `<svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0" fill="none" stroke="${stroke}" stroke-width="2"><path d="M7 19h10l-1-8 3-3-5-4-4 3-1 6-2 6z"/></svg>`;
+          case 'U-06':
+            return `<svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0" fill="${fill}" stroke="${stroke}" stroke-width="2"><rect x="4" y="6" width="16" height="12" rx="2"/><path d="M4 12h16M12 6v12"/></svg>`;
+          case 'U-07':
+            return `<svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0" fill="none" stroke="${stroke}" stroke-width="2"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>`;
+          case 'U-08':
+            return `<svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0" fill="${fill}" stroke="${stroke}" stroke-width="2"><path d="M12 3l8 5v7c0 4-3.5 6-8 6s-8-2-8-6V8l8-5z"/><path d="M12 7v10"/></svg>`;
+          case 'U-09':
+            return `<svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0" fill="none" stroke="${stroke}" stroke-width="2"><path d="M4 20L20 4M15 4h5v5M11 8l5 5"/></svg>`;
+          case 'U-10':
+            return `<svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0" fill="${fill}" stroke="${stroke}" stroke-width="2"><polygon points="12,2 21,8 18,20 6,20 3,8"/><circle cx="12" cy="12" r="3"/></svg>`;
+          case 'U-11':
+            return `<svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0" fill="${fill}" stroke="${stroke}" stroke-width="2"><path d="M12 4v16M6 12h12M7 7l10 10"/></svg>`;
+          case 'U-12':
+          default:
+            return `<svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0" fill="none" stroke="${stroke}" stroke-width="2"><path d="M13 2L4 14h7l-1 8 10-12h-7l0-8z"/></svg>`;
+        }
+      }
 
       function getMaxCostForTurn(turn) {
         const step = Math.max(1, turn) - 1;
         return Math.min(10, 2 + step * 2);
+      }
+
+      function opponentOf(p) {
+        return p === 'A' ? 'B' : 'A';
+      }
+
+      function toRC(idx) {
+        return { r: Math.floor(idx / 3), c: idx % 3 };
+      }
+
+      function toIdx(r, c) {
+        return r * 3 + c;
       }
 
       function getInitialCostForPlayer(player, turn) {
@@ -325,20 +372,6 @@
         const cap = getMaxCostForTurn(turn);
         if (cap >= 10) return null;
         return turn + 1;
-      }
-
-      function getInitialCostForPlayer(player, turn) {
-        const cap = getMaxCostForTurn(turn);
-        if (player === 'B') {
-          return Math.min(10, Math.max(3, cap));
-        }
-        return cap;
-      }
-
-      function getNextCapTurn(turn) {
-        const cap = getMaxCostForTurn(turn);
-        if (cap >= 10) return null;
-        return (Math.floor((turn - 1) / 2) + 1) * 2 + 1;
       }
 
       function createInitialState() {
@@ -370,6 +403,291 @@
       let toastTimer = null;
       let aiTimer = null;
       let aiBusy = false;
+
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+      }
+
+      function addLog(msg) {
+        const prefix = `[T${state.turn} ${state.activePlayer}] `;
+        state.logs.unshift(prefix + msg);
+        if (state.logs.length > 200) state.logs.length = 200;
+      }
+
+      function getOrthNeighbors(idx) {
+        const { r, c } = toRC(idx);
+        const res = [];
+        if (r > 0) res.push(toIdx(r - 1, c));
+        if (r < 3) res.push(toIdx(r + 1, c));
+        if (c > 0) res.push(toIdx(r, c - 1));
+        if (c < 2) res.push(toIdx(r, c + 1));
+        return res;
+      }
+
+      function getEffectiveRange(idx, unit) {
+        let range = unit.range;
+        const formation = state.players[unit.owner].formation;
+        if (formation === 'wedge') {
+          const { r, c } = toRC(idx);
+          const dir = unit.owner === 'A' ? 1 : -1;
+          const nextR = r + dir;
+          if (nextR >= 0 && nextR < 4) {
+            const frontUnit = state.grid[toIdx(nextR, c)];
+            if (frontUnit && frontUnit.owner === unit.owner) {
+              range += 1;
+            }
+          }
+        }
+        return range;
+      }
+
+      function getDefenseSum(idx) {
+        const unit = state.grid[idx];
+        if (!unit) return { total: 0, contributors: [] };
+        const owner = unit.owner;
+        const formation = state.players[owner].formation;
+        const neighbors = getOrthNeighbors(idx);
+        let total = unit.power;
+        const contributors = [idx];
+        let hasHorizAlly = false;
+
+        for (const nIdx of neighbors) {
+          const nUnit = state.grid[nIdx];
+          if (nUnit && nUnit.owner === owner) {
+            total += nUnit.power;
+            contributors.push(nIdx);
+            if (toRC(nIdx).r === toRC(idx).r) {
+              hasHorizAlly = true;
+            }
+          }
+        }
+        if (formation === 'chain' && hasHorizAlly) {
+          total += 1;
+        }
+        return { total, contributors };
+      }
+
+      function getMoveTargets(fromIdx) {
+        const unit = state.grid[fromIdx];
+        if (!unit || unit.owner !== state.activePlayer) return [];
+        if (unit.dull || unit.moved || state.moveRemaining <= 0) return [];
+        const { r, c } = toRC(fromIdx);
+        const forwardRowDelta = unit.owner === 'A' ? 1 : -1;
+        const targets = [];
+
+        for (const dir of unit.dirs) {
+          let nr = r;
+          let nc = c;
+          if (dir === 'F') nr += forwardRowDelta;
+          else if (dir === 'B') nr -= forwardRowDelta;
+          else if (dir === 'L') nc -= 1;
+          else if (dir === 'R') nc += 1;
+
+          if (nr >= 0 && nr < 4 && nc >= 0 && nc < 3) {
+            const tIdx = toIdx(nr, nc);
+            if (state.grid[tIdx] === null) {
+              targets.push({ index: tIdx, dir });
+            }
+          }
+        }
+        return targets;
+      }
+
+      function hasAllyOnRow1(owner) {
+        const homeRow1 = owner === 'A' ? 0 : 3;
+        for (let c = 0; c < 3; c++) {
+          const u = state.grid[toIdx(homeRow1, c)];
+          if (u && u.owner === owner) return true;
+        }
+        return false;
+      }
+
+      function hasEnemyOnRow1Col(owner, col) {
+        const homeRow1 = owner === 'A' ? 0 : 3;
+        const enemy = opponentOf(owner);
+        const u = state.grid[toIdx(homeRow1, col)];
+        return Boolean(u && u.owner === enemy);
+      }
+
+      function getSummonCheck(idx, owner, tpl) {
+        if (state.winner) return { ok: false, reason: '決着済み' };
+        if (state.summonLimitMode === '3' && (state.summonCountThisTurn || 0) >= 3) {
+          return { ok: false, reason: '召喚回数上限（3体/ターン）' };
+        }
+        if (state.grid[idx] !== null) return { ok: false, reason: '配置済みマス' };
+
+        const p = state.players[owner];
+        if (p.cost < tpl.cost) return { ok: false, reason: `コスト不足（必要 ${tpl.cost} / 所持 ${p.cost}）` };
+
+        const { r, c } = toRC(idx);
+        const homeRow1 = owner === 'A' ? 0 : 3;
+        const homeRow2 = owner === 'A' ? 1 : 2;
+        if (r === homeRow1) return { ok: true, reason: '召喚可能（1列目）' };
+
+        if (r === homeRow2 && hasEnemyOnRow1Col(owner, c)) {
+          return { ok: true, reason: '召喚可能（侵入列2列目解禁）' };
+        }
+
+        if (state.summonMode === 'row2_free' && r === homeRow2) return { ok: true, reason: '召喚可能（2列目自由）' };
+        if (state.summonMode === 'row2_cond' && r === homeRow2) {
+          if (hasAllyOnRow1(owner) || tpl.cost <= 4) {
+            return { ok: true, reason: '召喚可能（2列目条件達成）' };
+          }
+          return { ok: false, reason: '2列目条件未達（1列目に自軍なし・コスト5以上）' };
+        }
+        return { ok: false, reason: '召喚範囲外' };
+      }
+
+      function canSummonAt(idx, owner, tpl) {
+        return getSummonCheck(idx, owner, tpl).ok;
+      }
+
+      function getManhattanDist(aIdx, bIdx) {
+        const a = toRC(aIdx);
+        const b = toRC(bIdx);
+        return Math.abs(a.r - b.r) + Math.abs(a.c - b.c);
+      }
+
+      function canAttackCell(attIdx, defIdx) {
+        const att = state.grid[attIdx];
+        const def = state.grid[defIdx];
+        if (!att || !def) return false;
+        if (att.owner === def.owner || att.dull || att.attacked) return false;
+        const dist = getManhattanDist(attIdx, defIdx);
+        const effRange = getEffectiveRange(attIdx, att);
+        if (dist > effRange) return false;
+
+        const hasEnemyBlocker = state.grid.some(
+          (u) => u && u.owner === def.owner && u.blocker
+        );
+        if (hasEnemyBlocker && !def.blocker) {
+          return false;
+        }
+        return true;
+      }
+
+      function canAttackPlayer(attIdx, targetPlayer) {
+        const att = state.grid[attIdx];
+        if (!att || att.owner === targetPlayer || att.dull || att.attacked) return false;
+        const { r } = toRC(attIdx);
+        const effRange = getEffectiveRange(attIdx, att);
+        const distToEdge = targetPlayer === 'B' ? (4 - r) : (r + 1);
+        return distToEdge <= effRange;
+      }
+
+      function executeMove(fromIdx, toIndex) {
+        if (state.winner) return;
+        const unit = state.grid[fromIdx];
+        if (!unit || unit.owner !== state.activePlayer) return;
+        const valid = getMoveTargets(fromIdx).some((t) => t.index === toIndex);
+        if (!valid) return;
+
+        state.grid[toIndex] = { ...unit, moved: true };
+        state.grid[fromIdx] = null;
+        state.moveRemaining = Math.max(0, state.moveRemaining - 1);
+        selectedCell = toIndex;
+
+        const a = toRC(fromIdx);
+        const b = toRC(toIndex);
+        addLog(`${unit.name}が (${a.r + 1},${a.c + 1})→(${b.r + 1},${b.c + 1}) へ移動`);
+        render();
+      }
+
+      function executeSummon(idx) {
+        if (state.winner) return;
+        const tpl = TEMPLATES.find((t) => t.id === selectedTemplateId) || TEMPLATES[0];
+        const p = state.players[state.activePlayer];
+        const check = getSummonCheck(idx, state.activePlayer, tpl);
+        if (!check.ok) {
+          showToast(`召喚不可：${check.reason}`);
+          return;
+        }
+        p.cost -= tpl.cost;
+        state.summonCountThisTurn = (state.summonCountThisTurn || 0) + 1;
+        state.grid[idx] = {
+          id: tpl.id,
+          name: tpl.name,
+          owner: state.activePlayer,
+          cost: tpl.cost,
+          power: tpl.power,
+          range: tpl.range,
+          blocker: tpl.blocker,
+          dirs: [...tpl.dirs],
+          dull: true,
+          moved: false,
+          attacked: false,
+        };
+        const { r, c } = toRC(idx);
+        selectedCell = idx;
+        addLog(`${tpl.name}を召喚 (${r + 1},${c + 1}) コスト-${tpl.cost}（残${p.cost}・ダル）`);
+        render();
+      }
+
+      function executeAttackCell(attIdx, defIdx) {
+        if (state.winner) return;
+        const att = state.grid[attIdx];
+        const def = state.grid[defIdx];
+        if (!canAttackCell(attIdx, defIdx)) {
+          showToast('射程外・ブロック制限・攻撃不可のいずれかです');
+          return;
+        }
+        const defInfo = getDefenseSum(defIdx);
+        att.attacked = true;
+        const aRC = toRC(attIdx);
+        const dRC = toRC(defIdx);
+
+        if (att.power > defInfo.total) {
+          addLog(`${att.name}(${aRC.r + 1},${aRC.c + 1})[${att.power}] ＞ ${def.name}(${dRC.r + 1},${dRC.c + 1})[合算${defInfo.total}] 撃破！`);
+          state.grid[defIdx] = null;
+        } else if (att.power === defInfo.total) {
+          addLog(`${att.name}[${att.power}] ＝ ${def.name}[合算${defInfo.total}] 相打ち（両方消滅）`);
+          state.grid[attIdx] = null;
+          state.grid[defIdx] = null;
+          if (selectedCell === attIdx) selectedCell = null;
+        } else {
+          addLog(`${att.name}[${att.power}] ＜ ${def.name}[合算${defInfo.total}] 弾き返し`);
+        }
+        render();
+      }
+
+      function executeAttackPlayer(attIdx, targetPlayer) {
+        if (state.winner) return;
+        const att = state.grid[attIdx];
+        if (!canAttackPlayer(attIdx, targetPlayer)) {
+          showToast('プレイヤーへ射程が届きません');
+          return;
+        }
+        att.attacked = true;
+        const p = state.players[targetPlayer];
+        p.life = Math.max(0, p.life - 1);
+        const aRC = toRC(attIdx);
+        addLog(`${att.name}(${aRC.r + 1},${aRC.c + 1}) → プレイヤー${targetPlayer} ライフ-1（残${p.life}）`);
+
+        if (p.life <= 0) {
+          state.winner = state.activePlayer;
+          addLog(`決着！プレイヤー ${state.winner} の勝利`);
+        }
+        render();
+      }
+
+      function applyCostRecoveryForActivePlayer(reasonLabel) {
+        const p = state.players[state.activePlayer];
+        const prevCap = p.maxCost ?? 10;
+        const playerCap = getInitialCostForPlayer(state.activePlayer, state.turn);
+        const nextCap = 10;
+        p.maxCost = nextCap;
+        p.cost = Math.min(nextCap, Math.max(p.cost, playerCap));
+        if (prevCap !== nextCap) {
+          addLog(`最大コスト ${nextCap}（今ターン ${playerCap}）・${reasonLabel}（${p.cost}/${p.maxCost}）`);
+        } else {
+          addLog(`${reasonLabel}（${p.cost}/${p.maxCost}）`);
+        }
+      }
 
       function isAiTurn() {
         const el = document.getElementById('toggle-ai');
@@ -577,9 +895,12 @@
               : 'border-slate-800 bg-slate-950/70 hover:border-slate-700'
           }`;
           btn.innerHTML = `
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-slate-100">${tpl.name}</span>
-              <span class="rounded px-1.5 py-0.5 text-[10px] font-bold ${
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                ${getUnitIconSvg(tpl)}
+                <span class="truncate text-xs font-bold text-slate-100">${tpl.name}</span>
+              </div>
+              <span class="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold ${
                 affordable ? 'bg-amber-400/20 text-amber-200' : 'bg-slate-800 text-slate-500'
               }">コスト ${tpl.cost}</span>
             </div>
@@ -739,8 +1060,11 @@
                 ? `
                   <div class="my-1">
                     <div class="flex items-center justify-between gap-1">
-                      <span class="truncate text-xs font-bold ${u.owner === 'A' ? 'text-sky-200' : 'text-rose-200'}">${u.name}</span>
-                      <span class="rounded px-1 text-[10px] font-bold ${u.owner === 'A' ? 'bg-sky-500/20 text-sky-200' : 'bg-rose-500/20 text-rose-200'}">${u.owner}</span>
+                      <div class="flex items-center gap-1.5 min-w-0">
+                        ${getUnitIconSvg(u)}
+                        <span class="truncate text-xs font-bold ${u.owner === 'A' ? 'text-sky-200' : 'text-rose-200'}">${u.name}</span>
+                      </div>
+                      <span class="shrink-0 rounded px-1 text-[10px] font-bold ${u.owner === 'A' ? 'bg-sky-500/20 text-sky-200' : 'bg-rose-500/20 text-rose-200'}">${u.owner}</span>
                     </div>
                     <div class="mt-1 flex flex-wrap gap-1 text-[10px]">
                       <span class="rounded bg-slate-900 px-1.5 py-0.5 text-amber-300">攻${u.power}</span>
