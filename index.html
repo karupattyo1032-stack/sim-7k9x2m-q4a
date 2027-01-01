@@ -1,23 +1,164 @@
-<!-- ... existing ... -->
-          <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-violet-500/30 bg-violet-950/20 px-3.5 py-2 text-xs">
-            <div id="effect-panel-info" class="text-violet-200">
-              魔物効果：自軍ユニットを選択すると発動コストと効果が表示されます（1ターン1回・余剰コスト活用）。
-            </div>
-            <button id="btn-activate-effect" type="button" class="rounded-lg border border-violet-400/60 bg-violet-500/25 px-3 py-1.5 font-bold text-violet-100 hover:bg-violet-500/40 disabled:opacity-40">
-              効果を発動
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>トゥエルブサモン — 3×4 陣形合算タクティクス</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .grid-cell-transition {
+      transition: transform 0.12s ease, border-color 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 antialiased selection:bg-amber-400/30 selection:text-amber-100">
+  <div class="mx-auto max-w-7xl px-3 py-4 sm:px-6 lg:px-8">
+    <!-- ヘッダー -->
+    <header class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 px-4 py-3 shadow-lg">
+      <div class="flex items-center gap-3">
+        <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/40 font-extrabold">
+          12
+        </div>
+        <div>
+          <h1 class="text-lg font-extrabold tracking-tight text-white sm:text-xl">トゥエルブサモン</h1>
+          <p class="text-xs text-slate-400">3×4盤面・4マス合算・移動誘発罠・妨害効果タクティクス</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span class="rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 font-semibold text-amber-300" id="hud-turn">Turn 1</span>
+        <span class="rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 font-semibold text-sky-300" id="hud-active">手番: A</span>
+        <span class="rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 font-semibold text-emerald-300" id="hud-moves">移動残: 2</span>
+        <button id="btn-end-turn" type="button" class="rounded-lg bg-amber-400 px-3 py-1.5 font-bold text-slate-950 hover:bg-amber-300 active:scale-95 transition">
+          ターン終了
+        </button>
+        <button id="btn-reset" type="button" class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 font-semibold text-slate-200 hover:bg-slate-700 transition">
+          リセット
+        </button>
+      </div>
+    </header>
+
+    <!-- ステータスバー（A / B） -->
+    <section class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div id="card-A" class="rounded-2xl border border-sky-500/40 bg-slate-900/80 p-3.5">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="rounded-md bg-sky-500/20 px-2 py-0.5 text-xs font-extrabold text-sky-300">PLAYER A（手前）</span>
+            <span class="text-xs text-slate-400">陣形: ウェッジ</span>
+          </div>
+          <label class="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+            <input id="ai-A" type="checkbox" class="rounded border-slate-600 bg-slate-800 text-amber-400" />
+            AI操作
+          </label>
+        </div>
+        <div class="mt-2 flex flex-wrap items-center gap-3 text-sm font-bold">
+          <span class="text-rose-300" id="life-A">ライフ: 4</span>
+          <span class="text-amber-300" id="cost-A">コスト: 2 / 10</span>
+          <span class="text-xs font-normal text-slate-400" id="cap-hint-A">目安: 2</span>
+        </div>
+      </div>
+
+      <div id="card-B" class="rounded-2xl border border-slate-800 bg-slate-900/80 p-3.5">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="rounded-md bg-rose-500/20 px-2 py-0.5 text-xs font-extrabold text-rose-300">PLAYER B（奥）</span>
+            <span class="text-xs text-slate-400">陣形: チェイン(+500)</span>
+          </div>
+          <label class="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+            <input id="ai-B" type="checkbox" checked class="rounded border-slate-600 bg-slate-800 text-amber-400" />
+            AI操作
+          </label>
+        </div>
+        <div class="mt-2 flex flex-wrap items-center gap-3 text-sm font-bold">
+          <span class="text-rose-300" id="life-B">ライフ: 3</span>
+          <span class="text-amber-300" id="cost-B">コスト: 3 / 10</span>
+          <span class="text-xs font-normal text-slate-400" id="cap-hint-B">目安: 3</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- メインレイアウト -->
+    <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <!-- 左：モード切替・ユニットプール・罠 -->
+      <aside class="space-y-4 lg:col-span-4">
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-3.5">
+          <div class="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">行動モード</div>
+          <div class="grid grid-cols-5 gap-1.5 text-xs font-bold">
+            <button data-mode="move" type="button" class="mode-btn rounded-xl border border-amber-400 bg-amber-400/20 py-2 text-amber-200">移動</button>
+            <button data-mode="summon" type="button" class="mode-btn rounded-xl border border-slate-700 bg-slate-800 py-2 text-slate-300">召喚</button>
+            <button data-mode="attack" type="button" class="mode-btn rounded-xl border border-slate-700 bg-slate-800 py-2 text-slate-300">攻撃</button>
+            <button data-mode="effect" type="button" class="mode-btn rounded-xl border border-slate-700 bg-slate-800 py-2 text-slate-300">効果</button>
+            <button data-mode="trap" type="button" class="mode-btn rounded-xl border border-slate-700 bg-slate-800 py-2 text-slate-300">罠</button>
+          </div>
+          <div class="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-violet-500/30 bg-violet-950/25 px-3 py-2 text-xs">
+            <div id="effect-panel-info" class="text-violet-200">自軍ユニット選択で効果表示</div>
+            <button id="btn-activate-effect" type="button" class="shrink-0 rounded-lg border border-violet-400/60 bg-violet-500/25 px-2.5 py-1 font-bold text-violet-100 hover:bg-violet-500/40 disabled:opacity-40">
+              発動
             </button>
           </div>
-          <!-- 罠（仮称）設置パネル -->
-          <div class="mt-2.5 rounded-xl border border-amber-500/30 bg-amber-950/20 p-3 text-xs">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="font-bold text-amber-200">罠（仮称）設置（自陣=低コスト / 敵陣=高コスト・対象マス固定）</div>
-              <div id="trap-zone-hint" class="text-[11px] text-amber-300/90">対象：自陣（A:1-2行 / B:3-4行）</div>
-            </div>
-            <div id="trap-pool" class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2"></div>
+        </div>
+
+        <!-- 罠設置プール（設置無料・移動誘発時に残コスト消費） -->
+        <div class="rounded-2xl border border-amber-500/30 bg-slate-900/80 p-3.5">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-xs font-bold text-amber-200">罠（設置無料・相手移動時に残コスト消費）</h2>
+            <span id="trap-zone-hint" class="text-[11px] text-amber-300/90">自陣:1-2行 / 敵陣:3-4行</span>
+          </div>
+          <div id="trap-pool" class="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1"></div>
+        </div>
+
+        <!-- ユニットプール -->
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-3.5">
+          <div class="mb-2 flex items-center justify-between">
+            <h2 class="text-xs font-bold text-slate-200">召喚ユニット（全12種・500刻み）</h2>
+            <span class="text-[11px] text-slate-400">1T最大3体</span>
+          </div>
+          <div id="unit-pool" class="grid max-h-[380px] grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-1"></div>
+        </div>
+      </aside>
+
+      <!-- 右：3×4盤面・プレビュー・ログ -->
+      <main class="space-y-4 lg:col-span-8">
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
+          <div id="mode-banner" class="mb-3 rounded-xl border border-sky-500/30 bg-sky-950/30 px-3.5 py-2 text-xs font-medium text-sky-200">
+            移動モード：自軍ユニットを選択し、光るマスへ移動します（相手ユニットが移動で罠を踏むと誘発）。
+          </div>
+
+          <!-- 3×4 グリッド -->
+          <div id="board" class="grid grid-cols-3 gap-2.5 sm:gap-3"></div>
+
+          <!-- 戦闘／選択プレビュー -->
+          <div id="combat-preview" class="mt-3 rounded-xl border border-slate-800 bg-slate-950/70 px-3.5 py-2.5 text-xs text-slate-300">
+            マスまたはユニットを選択すると、4マス合算・射程・効果情報が表示されます。
           </div>
         </div>
+
+        <!-- ログ -->
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-3.5">
+          <div class="mb-2 flex items-center justify-between">
+            <h2 class="text-xs font-bold text-slate-300">バトルログ</h2>
+            <span id="winner-banner" class="text-xs font-extrabold text-amber-300"></span>
+          </div>
+          <div id="log-list" class="max-h-44 space-y-1 overflow-y-auto font-mono text-[11px] text-slate-300"></div>
+        </div>
       </main>
-<!-- ... existing ... -->
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="pointer-events-none fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-xl border border-amber-400/50 bg-slate-900/95 px-4 py-2 text-xs font-bold text-amber-200 opacity-0 shadow-xl transition-opacity"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // テンプレート定義（4桁・500刻み / 妨害・後退・封鎖中心）
+      // =========================================================================
       const TEMPLATES = [
         { id: 'U-01', name: 'スカウト 01', cost: 1, power: 500,  range: 1, blocker: false, dirs: ['F', 'L', 'R'],      effectName: '索敵ブースト', effectDesc: '自身のパワー+500', effectCost: 1, effectType: 'self_power_500' },
         { id: 'U-02', name: 'ハウンド 02', cost: 2, power: 1000, range: 1, blocker: false, dirs: ['F', 'L', 'R'],      effectName: '威嚇吠え',     effectDesc: '周囲の敵パワー-500（このターン）', effectCost: 2, effectType: 'enemy_weaken_500' },
@@ -33,15 +174,14 @@
         { id: 'U-12', name: 'ボルト 12', cost: 4, power: 1500, range: 2, blocker: false, dirs: ['F', 'R'],           effectName: '放電スタン',   effectDesc: '周囲の敵パワー-500・射程+1', effectCost: 2, effectType: 'bolt_shock' },
       ];
 
-      // 罠（仮称）：効果対象マスはあらかじめ固定（自陣=低コスト / 敵陣=高コスト）
+      // 罠（仮称）：設置無料・相手ユニットが移動で踏んだ時に罠オーナーの残コストを消費して発動
       const TRAP_TEMPLATES = [
         {
           id: 'T-OWN-SLOW',
           name: '泥濘の敷石',
           cost: 1,
           zone: 'own',
-          trigger: 'move_or_summon',
-          desc: '自陣固定：踏んだ敵パワー-500（このターン）',
+          desc: '自陣固定：移動で踏んだ敵-500',
           apply: (u) => { u.tempPowerMod = (u.tempPowerMod || 0) - 500; },
         },
         {
@@ -49,8 +189,7 @@
           name: '絡み蔓の罠',
           cost: 2,
           zone: 'own',
-          trigger: 'move_or_summon',
-          desc: '自陣固定：踏んだ敵を移動封鎖（このターン）',
+          desc: '自陣固定：移動で踏んだ敵を移動封鎖',
           apply: (u) => { u.rootedTurn = true; },
         },
         {
@@ -58,8 +197,7 @@
           name: '反発の紋章',
           cost: 3,
           zone: 'enemy',
-          trigger: 'move_or_summon',
-          desc: '敵陣固定：踏んだ敵を1マス後退＋-500',
+          desc: '敵陣固定：移動で踏んだ敵を1マス後退-500',
           apply: (u, idx, owner, grid) => {
             u.tempPowerMod = (u.tempPowerMod || 0) - 500;
             pushUnitBack(idx, owner, grid);
@@ -70,27 +208,194 @@
           name: '呪詛の烙印',
           cost: 4,
           zone: 'enemy',
-          trigger: 'move_or_summon',
-          desc: '敵陣固定：踏んだ敵パワー-1500（このターン）',
+          desc: '敵陣固定：移動で踏んだ敵-1500',
           apply: (u) => { u.tempPowerMod = (u.tempPowerMod || 0) - 1500; },
         },
       ];
-<!-- ... existing ... -->
+
+      // =========================================================================
+      // 状態初期化・ユーティリティ
+      // =========================================================================
+      function getMaxCostForTurn(turn) {
+        return Math.min(10, 2 + (turn - 1) * 2);
+      }
+
+      function getInitialCostForPlayer(player) {
+        return player === 'B' ? 3 : 2;
+      }
+
+      function createInitialState() {
+        return {
+          turn: 1,
+          activePlayer: 'A',
+          moveRemaining: 2,
+          summonsThisTurn: 0,
+          winner: null,
+          grid: Array(12).fill(null),
+          traps: Array(12).fill(null),
+          players: {
+            A: { life: 4, cost: getInitialCostForPlayer('A'), maxCost: 10 },
+            B: { life: 3, cost: getInitialCostForPlayer('B'), maxCost: 10 },
+          },
+          logs: ['ゲーム開始：先攻A（ライフ4・初期コスト2）、後攻B（ライフ3・初期コスト3）'],
+        };
+      }
+
       let state = createInitialState();
       let mode = 'move';
       let selectedTemplateId = TEMPLATES[0].id;
       let selectedTrapId = TRAP_TEMPLATES[0].id;
       let selectedCell = null;
-      let hoverTarget = null;
       let toastTimer = null;
+      let aiTimer = null;
+
+      function opponentOf(p) {
+        return p === 'A' ? 'B' : 'A';
+      }
+
+      function toRC(idx) {
+        return { r: Math.floor(idx / 3), c: idx % 3 };
+      }
+
+      function toIdx(r, c) {
+        return r * 3 + c;
+      }
 
       function ensureTrapState() {
         if (!Array.isArray(state.traps)) state.traps = Array(12).fill(null);
       }
 
+      function addLog(msg) {
+        state.logs.unshift(`[T${state.turn} ${state.activePlayer}] ${msg}`);
+        if (state.logs.length > 80) state.logs.length = 80;
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.style.opacity = '1';
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.style.opacity = '0';
+        }, 2000);
+      }
+
+      function getOrthNeighbors(idx) {
+        const { r, c } = toRC(idx);
+        const res = [];
+        if (r > 0) res.push(toIdx(r - 1, c));
+        if (r < 3) res.push(toIdx(r + 1, c));
+        if (c > 0) res.push(toIdx(r, c - 1));
+        if (c < 2) res.push(toIdx(r, c + 1));
+        return res;
+      }
+
       function getEffectivePower(u) {
         if (!u) return 0;
         return Math.max(0, (u.power || 0) + (u.tempPowerMod || 0));
+      }
+
+      function getEffectiveRange(idx, u) {
+        if (!u) return 1;
+        return Math.max(1, (u.range || 1) + (u.bonusRange || 0));
+      }
+
+      function getDefenseSum(idx) {
+        const unit = state.grid[idx];
+        if (!unit) return { total: 0, contributors: [] };
+        const owner = unit.owner;
+        const formation = owner === 'A' ? 'wedge' : 'chain';
+        const neighbors = getOrthNeighbors(idx);
+        let total = getEffectivePower(unit);
+        const contributors = [idx];
+        let hasHorizAlly = false;
+
+        for (const nIdx of neighbors) {
+          const nUnit = state.grid[nIdx];
+          if (nUnit && nUnit.owner === owner) {
+            total += getEffectivePower(nUnit);
+            contributors.push(nIdx);
+            if (toRC(nIdx).r === toRC(idx).r) {
+              hasHorizAlly = true;
+            }
+          }
+        }
+        if (formation === 'chain' && hasHorizAlly) {
+          total += 500;
+        }
+        return { total, contributors };
+      }
+
+      // =========================================================================
+      // 召喚・移動・攻撃・罠判定
+      // =========================================================================
+      function hasEnemyOnRow1Col(player, col) {
+        const row1 = player === 'A' ? 0 : 3;
+        const u = state.grid[toIdx(row1, col)];
+        return Boolean(u && u.owner !== player);
+      }
+
+      function canSummonAt(idx, tpl) {
+        if (state.winner) return false;
+        if (state.grid[idx] !== null) return false;
+        if ((state.summonsThisTurn || 0) >= 3) return false;
+        const p = state.players[state.activePlayer];
+        if (p.cost < tpl.cost) return false;
+
+        const { r, c } = toRC(idx);
+        const row1 = state.activePlayer === 'A' ? 0 : 3;
+        const row2 = state.activePlayer === 'A' ? 1 : 2;
+
+        if (r === row1) return true;
+        if (r === row2 && hasEnemyOnRow1Col(state.activePlayer, c)) return true;
+        return false;
+      }
+
+      function getMoveTargets(fromIdx) {
+        const unit = state.grid[fromIdx];
+        if (!unit || unit.owner !== state.activePlayer) return [];
+        if (unit.dull || unit.moved || unit.rootedTurn || state.moveRemaining <= 0) return [];
+        return getOrthNeighbors(fromIdx).filter((nIdx) => state.grid[nIdx] === null);
+      }
+
+      function hasEnemyBlockerInRange(attIdx, attOwner, range) {
+        const aRC = toRC(attIdx);
+        for (let i = 0; i < 12; i++) {
+          const u = state.grid[i];
+          if (!u || u.owner === attOwner || !u.blocker) continue;
+          const dRC = toRC(i);
+          const dist = Math.abs(aRC.r - dRC.r) + Math.abs(aRC.c - dRC.c);
+          if (dist > 0 && dist <= range) return true;
+        }
+        return false;
+      }
+
+      function canAttackCell(attIdx, defIdx) {
+        if (state.winner) return false;
+        const att = state.grid[attIdx];
+        const def = state.grid[defIdx];
+        if (!att || !def || att.owner !== state.activePlayer || def.owner === state.activePlayer) return false;
+        if (att.dull || att.attacked) return false;
+
+        const aRC = toRC(attIdx);
+        const dRC = toRC(defIdx);
+        const dist = Math.abs(aRC.r - dRC.r) + Math.abs(aRC.c - dRC.c);
+        const range = getEffectiveRange(attIdx, att);
+        if (dist === 0 || dist > range) return false;
+
+        if (!def.blocker && hasEnemyBlockerInRange(attIdx, att.owner, range)) {
+          return false;
+        }
+        return true;
+      }
+
+      function canAttackPlayer(attIdx) {
+        if (state.winner) return false;
+        const att = state.grid[attIdx];
+        if (!att || att.owner !== state.activePlayer || att.dull || att.attacked) return false;
+        const { r } = toRC(attIdx);
+        return state.activePlayer === 'A' ? r === 3 : r === 0;
       }
 
       function isTrapZoneAllowed(idx, owner, zone) {
@@ -117,59 +422,82 @@
         const trap = state.traps[idx];
         const u = state.grid[idx];
         if (!trap || !u || trap.owner === moverOwner) return;
+
         const tpl = TRAP_TEMPLATES.find((t) => t.id === trap.id);
-        if (!tpl) return;
+        const ownerPlayer = state.players[trap.owner];
         const rc = toRC(idx);
-        tpl.apply(u, idx, trap.owner, state.grid);
         state.traps[idx] = null;
-        addLog(`罠発動「${tpl.name}」(${rc.r + 1},${rc.c + 1}) → ${u.name}（${tpl.desc}）`);
-      }
-<!-- ... existing ... -->
-        const neighbors = getOrthNeighbors(idx);
-        let total = getEffectivePower(unit);
-        const contributors = [idx];
-        let hasHorizAlly = false;
 
-        for (const nIdx of neighbors) {
-          const nUnit = state.grid[nIdx];
-          if (nUnit && nUnit.owner === owner) {
-            total += getEffectivePower(nUnit);
-            contributors.push(nIdx);
-            if (toRC(nIdx).r === toRC(idx).r) {
-              hasHorizAlly = true;
-            }
-          }
+        if (!tpl || !ownerPlayer) return;
+        if (ownerPlayer.cost < tpl.cost) {
+          addLog(`罠不発「${tpl.name}」(${rc.r + 1},${rc.c + 1})（${trap.owner}の残コスト${ownerPlayer.cost}＜必要${tpl.cost}）`);
+          return;
         }
-        if (formation === 'chain' && hasHorizAlly) {
-          total += 500;
-        }
-        return { total, contributors };
+        ownerPlayer.cost -= tpl.cost;
+        tpl.apply(u, idx, trap.owner, state.grid);
+        addLog(`罠発動「${tpl.name}」(${rc.r + 1},${rc.c + 1}) → ${u.name}（${trap.owner}のコスト-${tpl.cost}・残${ownerPlayer.cost}）`);
       }
 
-      function getMoveTargets(fromIdx) {
+      // =========================================================================
+      // アクション実行
+      // =========================================================================
+      function executeMove(fromIdx, toIdxTarget) {
         const unit = state.grid[fromIdx];
-        if (!unit || unit.owner !== state.activePlayer) return [];
-        if (unit.dull || unit.moved || unit.rootedTurn || state.moveRemaining <= 0) return [];
-<!-- ... existing ... -->
-        state.grid[toIndex] = { ...unit, moved: true };
+        if (!unit) return;
+        state.grid[toIdxTarget] = { ...unit, moved: true };
         state.grid[fromIdx] = null;
         state.moveRemaining = Math.max(0, state.moveRemaining - 1);
-        selectedCell = toIndex;
+        selectedCell = toIdxTarget;
 
         const a = toRC(fromIdx);
-        const b = toRC(toIndex);
+        const b = toRC(toIdxTarget);
         addLog(`${unit.name}が (${a.r + 1},${a.c + 1})→(${b.r + 1},${b.c + 1}) へ移動`);
-        triggerTrapIfAny(toIndex, state.activePlayer);
+        // 相手ユニットが移動した時のみ罠を誘発（召喚では誘発しない）
+        triggerTrapIfAny(toIdxTarget, state.activePlayer);
         render();
       }
-<!-- ... existing ... -->
+
+      function executeSummon(idx) {
+        const p = state.players[state.activePlayer];
+        const tpl = TEMPLATES.find((t) => t.id === selectedTemplateId) || TEMPLATES[0];
+        if (!canSummonAt(idx, tpl)) {
+          showToast('そのマスには召喚できません');
+          return;
+        }
         const { r, c } = toRC(idx);
+        p.cost -= tpl.cost;
+        state.summonsThisTurn = (state.summonsThisTurn || 0) + 1;
+        state.grid[idx] = {
+          id: tpl.id,
+          name: tpl.name,
+          owner: state.activePlayer,
+          power: tpl.power,
+          basePower: tpl.power,
+          range: tpl.range,
+          blocker: tpl.blocker,
+          dirs: tpl.dirs.slice(),
+          effectName: tpl.effectName,
+          effectDesc: tpl.effectDesc,
+          effectCost: tpl.effectCost,
+          effectType: tpl.effectType,
+          dull: true,
+          moved: false,
+          attacked: false,
+          effectUsed: false,
+          rootedTurn: false,
+          tempPowerMod: 0,
+          bonusRange: 0,
+        };
         selectedCell = idx;
         addLog(`${tpl.name}を召喚 (${r + 1},${c + 1}) コスト-${tpl.cost}（残${p.cost}・ダル）`);
-        triggerTrapIfAny(idx, state.activePlayer);
         render();
       }
-<!-- ... existing ... -->
+
+      function executeAttackCell(attIdx, defIdx) {
+        const att = state.grid[attIdx];
+        const def = state.grid[defIdx];
+        if (!att || !def || !canAttackCell(attIdx, defIdx)) return;
+
         const defInfo = getDefenseSum(defIdx);
         att.attacked = true;
         const aRC = toRC(attIdx);
@@ -177,7 +505,7 @@
         const attPower = getEffectivePower(att);
 
         if (attPower > defInfo.total) {
-          addLog(`${att.name}(${aRC.r + 1},${aRC.c + 1})[${attPower}] ＞ ${def.name}(${dRC.r + 1},${dRC.c + 1})[合算${defInfo.total}] 撃破！`);
+          addLog(`${att.name}(${aRC.r + 1},${aRC.c + 1})[${attPower}] ＞ ${def.name}[合算${defInfo.total}] 撃破！`);
           state.grid[defIdx] = null;
         } else if (attPower === defInfo.total) {
           addLog(`${att.name}[${attPower}] ＝ ${def.name}[合算${defInfo.total}] 相打ち（両方消滅）`);
@@ -189,7 +517,42 @@
         }
         render();
       }
-<!-- ... existing ... -->
+
+      function executeAttackPlayer(attIdx) {
+        const att = state.grid[attIdx];
+        if (!att || !canAttackPlayer(attIdx)) return;
+        const opp = opponentOf(state.activePlayer);
+        att.attacked = true;
+        state.players[opp].life = Math.max(0, state.players[opp].life - 1);
+        addLog(`${att.name}がプレイヤー${opp}へ直接攻撃！（${opp}ライフ→${state.players[opp].life}）`);
+        if (state.players[opp].life <= 0) {
+          state.winner = state.activePlayer;
+          addLog(`勝者：PLAYER ${state.activePlayer}！`);
+        }
+        render();
+      }
+
+      function executeActivateEffect(idx) {
+        if (state.winner) return;
+        const u = state.grid[idx];
+        if (!u || u.owner !== state.activePlayer) {
+          showToast('自軍ユニットを選択してください');
+          return;
+        }
+        if (u.effectUsed) {
+          showToast('このユニットは今ターンすでに効果を使用しました');
+          return;
+        }
+        const p = state.players[state.activePlayer];
+        if (p.cost < u.effectCost) {
+          showToast(`コスト不足（必要 ${u.effectCost} / 所持 ${p.cost}）`);
+          return;
+        }
+
+        p.cost -= u.effectCost;
+        u.effectUsed = true;
+        const rc = toRC(idx);
+
         switch (u.effectType) {
           case 'self_power_500':
             u.power += 500;
@@ -231,7 +594,6 @@
               if (nu && nu.owner !== u.owner) {
                 nu.tempPowerMod = (nu.tempPowerMod || 0) - 1000;
                 if (getEffectivePower(nu) <= 3000 && nu.power <= 3000) {
-                  // 条件付き破砕は希少枠（パワー3000以下）
                   state.grid[nIdx] = null;
                 }
               }
@@ -258,7 +620,7 @@
             break;
         }
 
-        addLog(`${u.name}(${rc.r + 1},${rc.c + 1})「${u.effectName}」発動！コスト-${u.effectCost}（残${p.cost}・${u.effectDesc}）`);
+        addLog(`${u.name}(${rc.r + 1},${rc.c + 1})「${u.effectName}」発動！コスト-${u.effectCost}（残${p.cost}）`);
         render();
       }
 
@@ -266,7 +628,6 @@
         ensureTrapState();
         if (state.winner) return;
         const tpl = TRAP_TEMPLATES.find((t) => t.id === selectedTrapId) || TRAP_TEMPLATES[0];
-        const p = state.players[state.activePlayer];
         if (!isTrapZoneAllowed(idx, state.activePlayer, tpl.zone)) {
           showToast(tpl.zone === 'own' ? '自陣マスにのみ設置できます' : '敵陣マスにのみ設置できます');
           return;
@@ -275,17 +636,33 @@
           showToast('すでに罠が設置されています');
           return;
         }
-        if (p.cost < tpl.cost) {
-          showToast(`コスト不足（必要 ${tpl.cost} / 所持 ${p.cost}）`);
-          return;
-        }
-        p.cost -= tpl.cost;
         state.traps[idx] = { id: tpl.id, name: tpl.name, owner: state.activePlayer };
         const rc = toRC(idx);
-        addLog(`罠設置「${tpl.name}」(${rc.r + 1},${rc.c + 1}) コスト-${tpl.cost}（残${p.cost}）`);
+        addLog(`罠設置「${tpl.name}」(${rc.r + 1},${rc.c + 1})（設置無料・相手移動時に残${tpl.cost}消費）`);
         render();
       }
-<!-- ... existing ... -->
+
+      function applyCostRecoveryForActivePlayer() {
+        const p = state.players[state.activePlayer];
+        const turnCap = getMaxCostForTurn(state.turn);
+        p.maxCost = 10;
+        const recovery = state.activePlayer === 'B' && state.turn === 1
+          ? Math.max(3, turnCap)
+          : turnCap;
+        p.cost = Math.min(p.maxCost, recovery);
+      }
+
+      function endTurn() {
+        if (state.winner) return;
+        const nextPlayer = opponentOf(state.activePlayer);
+        if (nextPlayer === 'A') {
+          state.turn += 1;
+        }
+        state.activePlayer = nextPlayer;
+        state.moveRemaining = 2;
+        state.summonsThisTurn = 0;
+        selectedCell = null;
+
         state.grid.forEach((u) => {
           if (u && u.owner === state.activePlayer) {
             u.dull = false;
@@ -297,75 +674,353 @@
             u.bonusRange = 0;
           }
         });
-<!-- ... existing ... -->
+
+        applyCostRecoveryForActivePlayer();
+        addLog(`ターン開始（P${state.activePlayer}・コスト${state.players[state.activePlayer].cost}）`);
+        render();
+      }
+
+      // =========================================================================
+      // AI自動操作
+      // =========================================================================
+      function isAiEnabled(player) {
+        const el = document.getElementById(player === 'A' ? 'ai-A' : 'ai-B');
+        return Boolean(el && el.checked);
+      }
+
+      function runAiStep() {
+        clearTimeout(aiTimer);
+        if (state.winner || !isAiEnabled(state.activePlayer)) return;
+
+        aiTimer = setTimeout(() => {
+          if (state.winner || !isAiEnabled(state.activePlayer)) return;
+          const aiP = state.activePlayer;
+
+          // 1. 直接攻撃優先
+          for (let i = 0; i < 12; i++) {
+            const u = state.grid[i];
+            if (u && u.owner === aiP && canAttackPlayer(i)) {
+              executeAttackPlayer(i);
+              return;
+            }
+          }
+
+          // 2. 有利なユニット攻撃
+          for (let i = 0; i < 12; i++) {
+            const u = state.grid[i];
+            if (!u || u.owner !== aiP) continue;
+            for (let j = 0; j < 12; j++) {
+              if (canAttackCell(i, j)) {
+                const attP = getEffectivePower(u);
+                const defTotal = getDefenseSum(j).total;
+                if (attP >= defTotal) {
+                  executeAttackCell(i, j);
+                  return;
+                }
+              }
+            }
+          }
+
+          // 3. 移動
+          for (let i = 0; i < 12; i++) {
+            const u = state.grid[i];
+            if (!u || u.owner !== aiP) continue;
+            const targets = getMoveTargets(i);
+            if (targets.length > 0) {
+              const best = targets.sort((a, b) => {
+                const ra = toRC(a).r;
+                const rb = toRC(b).r;
+                return aiP === 'A' ? rb - ra : ra - rb;
+              })[0];
+              executeMove(i, best);
+              return;
+            }
+          }
+
+          // 4. 召喚
+          const pState = state.players[aiP];
+          const affordable = TEMPLATES.filter((t) => t.cost <= pState.cost).sort((a, b) => b.cost - a.cost);
+          for (const tpl of affordable) {
+            selectedTemplateId = tpl.id;
+            for (let i = 0; i < 12; i++) {
+              if (canSummonAt(i, tpl)) {
+                executeSummon(i);
+                return;
+              }
+            }
+          }
+
+          // 5. 余剰コストで魔物効果
+          for (let i = 0; i < 12; i++) {
+            const u = state.grid[i];
+            if (u && u.owner === aiP && !u.effectUsed && pState.cost >= u.effectCost) {
+              executeActivateEffect(i);
+              return;
+            }
+          }
+
+          // 6. ターン終了
+          endTurn();
+        }, 450);
+      }
+
+      // =========================================================================
+      // 描画
+      // =========================================================================
+      function render() {
+        ensureTrapState();
+        const activeP = state.activePlayer;
+        const pA = state.players.A;
+        const pB = state.players.B;
+
+        document.getElementById('hud-turn').textContent = `Turn ${state.turn}`;
+        document.getElementById('hud-active').textContent = `手番: ${activeP}`;
+        document.getElementById('hud-moves').textContent = `移動残: ${state.moveRemaining}`;
+
+        document.getElementById('life-A').textContent = `ライフ: ${pA.life}`;
+        document.getElementById('cost-A').textContent = `コスト: ${pA.cost} / ${pA.maxCost}`;
+        document.getElementById('cap-hint-A').textContent = `目安: ${getMaxCostForTurn(state.turn)}`;
+
+        document.getElementById('life-B').textContent = `ライフ: ${pB.life}`;
+        document.getElementById('cost-B').textContent = `コスト: ${pB.cost} / ${pB.maxCost}`;
+        document.getElementById('cap-hint-B').textContent = `目安: ${Math.max(state.turn === 1 ? 3 : 0, getMaxCostForTurn(state.turn))}`;
+
+        document.getElementById('card-A').className = `rounded-2xl border p-3.5 ${activeP === 'A' ? 'border-sky-400 bg-slate-900 ring-1 ring-sky-400/40' : 'border-slate-800 bg-slate-900/70'}`;
+        document.getElementById('card-B').className = `rounded-2xl border p-3.5 ${activeP === 'B' ? 'border-rose-400 bg-slate-900 ring-1 ring-rose-400/40' : 'border-slate-800 bg-slate-900/70'}`;
+
+        document.querySelectorAll('.mode-btn').forEach((btn) => {
+          const isAct = btn.dataset.mode === mode;
+          btn.className = `mode-btn rounded-xl border py-2 text-xs font-bold transition ${
+            isAct ? 'border-amber-400 bg-amber-400/20 text-amber-200' : 'border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700'
+          }`;
+        });
+
+        const banner = document.getElementById('mode-banner');
+        if (mode === 'summon') {
+          banner.className = 'mb-3 rounded-xl border border-emerald-500/40 bg-emerald-950/30 px-3.5 py-2 text-xs font-medium text-emerald-200';
+          banner.textContent = '召喚モード：自陣1列目（または敵侵入列の2列目）をクリックして召喚します。';
+        } else if (mode === 'attack') {
+          banner.className = 'mb-3 rounded-xl border border-rose-500/40 bg-rose-950/30 px-3.5 py-2 text-xs font-medium text-rose-200';
+          banner.textContent = '攻撃モード：自軍ユニット選択後、射程内の敵マスをクリック（同値は相打ち・最奥列から直接攻撃可）。';
         } else if (mode === 'effect') {
           banner.className = 'mb-3 rounded-xl border border-violet-500/40 bg-violet-950/30 px-3.5 py-2 text-xs font-medium text-violet-200';
-          banner.textContent = '効果モード：コストを消費して自軍魔物の固有効果を発動します（妨害・後退・封鎖中心）。';
+          banner.textContent = '効果モード：自軍魔物の固有効果を発動します（妨害・後退・封鎖中心）。';
         } else if (mode === 'trap') {
           banner.className = 'mb-3 rounded-xl border border-amber-500/40 bg-amber-950/30 px-3.5 py-2 text-xs font-medium text-amber-200';
-          banner.textContent = '罠モード：指定ゾーン（自陣=低コスト / 敵陣=高コスト）のマスをクリックして罠を設置します。';
+          banner.textContent = '罠モード：指定ゾーン（自陣=低コスト / 敵陣=高コスト）へ設置無料。相手移動時に残コストを消費して誘発します。';
         } else {
-<!-- ... existing ... -->
-        renderUnitPool();
-        renderCombatPreview();
+          banner.className = 'mb-3 rounded-xl border border-sky-500/40 bg-sky-950/30 px-3.5 py-2 text-xs font-medium text-sky-200';
+          banner.textContent = '移動モード：自軍ユニットを選択し、光るマスへ移動します。';
+        }
 
+        // 効果パネル
+        const effInfo = document.getElementById('effect-panel-info');
+        const effBtn = document.getElementById('btn-activate-effect');
+        const selUnit = selectedCell !== null ? state.grid[selectedCell] : null;
+        if (selUnit && selUnit.owner === activeP) {
+          effInfo.textContent = `${selUnit.name}「${selUnit.effectName}」コスト${selUnit.effectCost}：${selUnit.effectDesc}`;
+          effBtn.disabled = Boolean(selUnit.effectUsed) || state.players[activeP].cost < selUnit.effectCost;
+        } else {
+          effInfo.textContent = '自軍ユニットを選択すると発動コストと効果が表示されます。';
+          effBtn.disabled = true;
+        }
+
+        // 罠プール
         const trapPool = document.getElementById('trap-pool');
         const trapZoneHint = document.getElementById('trap-zone-hint');
-        if (trapZoneHint) {
-          trapZoneHint.textContent = activeP === 'A' ? '自陣:1-2行 / 敵陣:3-4行' : '自陣:3-4行 / 敵陣:1-2行';
-        }
-        if (trapPool) {
-          trapPool.innerHTML = '';
-          TRAP_TEMPLATES.forEach((tpl) => {
-            const isSel = tpl.id === selectedTrapId;
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = `rounded-xl border p-2 text-left transition ${
-              isSel ? 'border-amber-400 bg-amber-400/15' : 'border-slate-800 bg-slate-950/70 hover:border-slate-700'
-            }`;
-            btn.innerHTML = `
-              <div class="flex items-center justify-between">
-                <span class="font-bold text-amber-100">${tpl.name}</span>
-                <span class="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">コスト ${tpl.cost}</span>
-              </div>
-              <div class="mt-0.5 text-[10px] text-slate-300">${tpl.desc}</div>
-            `;
-            btn.addEventListener('click', () => {
-              selectedTrapId = tpl.id;
-              mode = 'trap';
-              render();
-            });
-            trapPool.appendChild(btn);
+        trapZoneHint.textContent = activeP === 'A' ? '自陣:1-2行 / 敵陣:3-4行' : '自陣:3-4行 / 敵陣:1-2行';
+        trapPool.innerHTML = '';
+        TRAP_TEMPLATES.forEach((tpl) => {
+          const isSel = tpl.id === selectedTrapId;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `rounded-xl border p-2 text-left transition ${
+            isSel ? 'border-amber-400 bg-amber-400/15' : 'border-slate-800 bg-slate-950/70 hover:border-slate-700'
+          }`;
+          btn.innerHTML = `
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-amber-100">${tpl.name}</span>
+              <span class="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">誘発時 ${tpl.cost}</span>
+            </div>
+            <div class="mt-0.5 text-[10px] text-slate-300">${tpl.desc}</div>
+          `;
+          btn.addEventListener('click', () => {
+            selectedTrapId = tpl.id;
+            mode = 'trap';
+            render();
           });
-        }
-<!-- ... existing ... -->
-            const trap = (state.traps || [])[idx];
-            const effP = getEffectivePower(u);
-            cell.innerHTML = `
-              <div class="flex items-center justify-between text-[10px] text-slate-400">
-                <span>(${r + 1},${(idx % 3) + 1}) ${r <= 1 ? 'A陣' : 'B陣'} ${trap ? `<span class="rounded bg-amber-500/25 px-1 text-amber-200">罠:${trap.owner}</span>` : ''}</span>
-                ...
-              </div>
-              ${
-                u
-                  ? `
-                    <div class="my-1">
-                      ...
-                      <div class="mt-1 flex flex-wrap gap-1 text-[10px]">
-                        <span class="rounded bg-slate-900 px-1.5 py-0.5 text-amber-300">攻${effP}</span>
-                        <span class="rounded bg-slate-900 px-1.5 py-0.5 text-fuchsia-300">合${defInfo.total}</span>
-                        <span class="rounded bg-slate-900 px-1.5 py-0.5 text-slate-300">射${getEffectiveRange(idx, u)}</span>
-                        ${u.rootedTurn ? '<span class="rounded bg-amber-900/70 px-1 py-0.5 text-amber-200">封鎖</span>' : ''}
-                        ${u.blocker ? '<span class="rounded bg-sky-900/70 px-1 py-0.5 text-sky-200">盾</span>' : ''}
-                        ${u.dull ? '<span class="rounded bg-slate-800 px-1 py-0.5 text-slate-400">ダル</span>' : ''}
-                      </div>
+          trapPool.appendChild(btn);
+        });
+
+        // ユニットプール
+        const unitPool = document.getElementById('unit-pool');
+        unitPool.innerHTML = '';
+        TEMPLATES.forEach((tpl) => {
+          const isSel = tpl.id === selectedTemplateId;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `rounded-xl border p-2 text-left transition ${
+            isSel ? 'border-emerald-400 bg-emerald-400/15' : 'border-slate-800 bg-slate-950/70 hover:border-slate-700'
+          }`;
+          btn.innerHTML = `
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs font-bold text-white">${tpl.name}</span>
+              <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">C${tpl.cost} / P${tpl.power}</span>
+            </div>
+            <div class="mt-0.5 text-[10px] text-violet-200/90">${tpl.effectName} (C${tpl.effectCost}): ${tpl.effectDesc}</div>
+          `;
+          btn.addEventListener('click', () => {
+            selectedTemplateId = tpl.id;
+            mode = 'summon';
+            render();
+          });
+          unitPool.appendChild(btn);
+        });
+
+        // 盤面描画
+        const boardEl = document.getElementById('board');
+        boardEl.innerHTML = '';
+        const tplSel = TEMPLATES.find((t) => t.id === selectedTemplateId) || TEMPLATES[0];
+        const moveTargets = selectedCell !== null ? getMoveTargets(selectedCell) : [];
+
+        for (let idx = 0; idx < 12; idx++) {
+          const { r, c } = toRC(idx);
+          const u = state.grid[idx];
+          const trap = state.traps[idx];
+          const defInfo = getDefenseSum(idx);
+          const isSelected = selectedCell === idx;
+
+          let highlight = 'border-slate-800 bg-slate-950/70 hover:border-slate-600';
+          if (mode === 'summon' && canSummonAt(idx, tplSel)) {
+            highlight = 'border-emerald-400/80 bg-emerald-950/30';
+          } else if (mode === 'move' && moveTargets.includes(idx)) {
+            highlight = 'border-sky-400 bg-sky-950/35';
+          } else if (mode === 'attack' && selectedCell !== null && canAttackCell(selectedCell, idx)) {
+            highlight = 'border-rose-400 bg-rose-950/35';
+          } else if (mode === 'trap') {
+            const trapTpl = TRAP_TEMPLATES.find((t) => t.id === selectedTrapId) || TRAP_TEMPLATES[0];
+            if (isTrapZoneAllowed(idx, activeP, trapTpl.zone) && !trap) {
+              highlight = 'border-amber-400/80 bg-amber-950/30';
+            }
+          }
+          if (isSelected) {
+            highlight += ' ring-2 ring-amber-400';
+          }
+
+          const cell = document.createElement('button');
+          cell.type = 'button';
+          cell.className = `grid-cell-transition flex min-h-[116px] flex-col justify-between rounded-2xl border p-2.5 text-left ${highlight}`;
+
+          const effP = getEffectivePower(u);
+          cell.innerHTML = `
+            <div class="flex items-center justify-between text-[10px] text-slate-400">
+              <span>(${r + 1},${c + 1}) ${r <= 1 ? 'A陣' : 'B陣'}</span>
+              ${trap ? `<span class="rounded bg-amber-500/25 px-1.5 py-0.5 font-bold text-amber-200">罠:${trap.owner}</span>` : ''}
+            </div>
+            ${
+              u
+                ? `
+                  <div class="my-1">
+                    <div class="flex items-center justify-between gap-1">
+                      <span class="text-xs font-extrabold ${u.owner === 'A' ? 'text-sky-300' : 'text-rose-300'}">${u.name}</span>
+                      <span class="text-[10px] font-bold text-slate-400">${u.owner}</span>
                     </div>
-                  `
-                  : '<div class="my-auto text-center text-[11px] text-slate-600">空きマス</div>'
-              }
-            `;
-<!-- ... existing ... -->
+                    <div class="mt-1 flex flex-wrap gap-1 text-[10px]">
+                      <span class="rounded bg-slate-900 px-1.5 py-0.5 text-amber-300">攻${effP}</span>
+                      <span class="rounded bg-slate-900 px-1.5 py-0.5 text-fuchsia-300">合${defInfo.total}</span>
+                      <span class="rounded bg-slate-900 px-1.5 py-0.5 text-slate-300">射${getEffectiveRange(idx, u)}</span>
+                      ${u.rootedTurn ? '<span class="rounded bg-amber-900/70 px-1 py-0.5 text-amber-200">封鎖</span>' : ''}
+                      ${u.blocker ? '<span class="rounded bg-sky-900/70 px-1 py-0.5 text-sky-200">盾</span>' : ''}
+                      ${u.dull ? '<span class="rounded bg-slate-800 px-1 py-0.5 text-slate-400">ダル</span>' : ''}
+                    </div>
+                  </div>
+                `
+                : '<div class="my-auto text-center text-[11px] text-slate-600">空きマス</div>'
+            }
+          `;
+
+          cell.addEventListener('click', () => {
+            if (state.winner) return;
+            if (mode === 'summon') {
+              executeSummon(idx);
             } else if (mode === 'trap') {
               executePlaceTrap(idx);
-            } else if (mode === 'remove') {
-<!-- ... existing ... -->
+            } else if (mode === 'attack' && selectedCell !== null && canAttackCell(selectedCell, idx)) {
+              executeAttackCell(selectedCell, idx);
+            } else if (mode === 'move' && selectedCell !== null && moveTargets.includes(idx)) {
+              executeMove(selectedCell, idx);
+            } else {
+              selectedCell = idx;
+              if (u && u.owner === activeP && mode === 'attack' && canAttackPlayer(idx)) {
+                executeAttackPlayer(idx);
+                return;
+              }
+              render();
+            }
+          });
+
+          boardEl.appendChild(cell);
+        }
+
+        // プレビュー
+        const preview = document.getElementById('combat-preview');
+        if (selectedCell !== null) {
+          const u = state.grid[selectedCell];
+          const rc = toRC(selectedCell);
+          if (u) {
+            const canDirect = u.owner === activeP && canAttackPlayer(selectedCell);
+            preview.innerHTML = `
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span>選択: <strong>${u.name}</strong> (${rc.r + 1},${rc.c + 1}) / 攻${getEffectivePower(u)} / 4マス合算${getDefenseSum(selectedCell).total} / 効果: ${u.effectName} (C${u.effectCost})</span>
+                ${canDirect ? `<button id="btn-direct-hit" type="button" class="rounded-lg bg-rose-500 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-400">プレイヤー直接攻撃</button>` : ''}
+              </div>
+            `;
+            const directBtn = document.getElementById('btn-direct-hit');
+            if (directBtn) {
+              directBtn.addEventListener('click', () => executeAttackPlayer(selectedCell));
+            }
+          } else {
+            preview.textContent = `選択マス (${rc.r + 1},${rc.c + 1})：空きマス`;
+          }
+        }
+
+        // ログ・勝者
+        document.getElementById('winner-banner').textContent = state.winner ? `WINNER: PLAYER ${state.winner}` : '';
+        const logList = document.getElementById('log-list');
+        logList.innerHTML = state.logs.map((line) => `<div>${line}</div>`).join('');
+
+        runAiStep();
+      }
+
+      // =========================================================================
+      // イベント登録
+      // =========================================================================
+      document.querySelectorAll('.mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          mode = btn.dataset.mode;
+          render();
+        });
+      });
+
+      document.getElementById('btn-activate-effect').addEventListener('click', () => {
+        if (selectedCell !== null) executeActivateEffect(selectedCell);
+      });
+
+      document.getElementById('btn-end-turn').addEventListener('click', endTurn);
+
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        clearTimeout(aiTimer);
+        state = createInitialState();
+        selectedCell = null;
+        mode = 'move';
+        render();
+      });
+
+      document.getElementById('ai-A').addEventListener('change', render);
+      document.getElementById('ai-B').addEventListener('change', render);
+
+      render();
+    })();
+  </script>
+</body>
+</html>
