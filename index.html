@@ -185,9 +185,10 @@
       let mode = 'move';
       let selectedHandIdx = null;
       let selectedCell = null;
-      let pendingTrapTrigger = null; // { trapOwner, cardUid, tpl, cellIdx, moverIdx, resumeFn }
+      let pendingTrapTrigger = null;
       let pendingCycleQueue = [];
       let toastTimer = null;
+      let aiTimer = null;
 
       function showToast(msg) {
         const el = document.getElementById('toast');
@@ -217,7 +218,6 @@
             deck.push({ uid: `${id}-${seq++}`, templateId: id });
           }
         }
-        // シャッフル
         for (let i = deck.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
           [deck[i], deck[j]] = [deck[j], deck[i]];
@@ -236,6 +236,7 @@
           directAttackUsed: false,
           grid: Array(12).fill(null),
           logs: [],
+          aiMode: document.getElementById('select-ai-mode')?.value || 'both',
           players: {
             A: { life: 4, cost: 3, deck: deckA.slice(4), hand: deckA.slice(0, 4), discard: [], corneredUsed: false },
             B: { life: 4, cost: 4, deck: deckB.slice(4), hand: deckB.slice(0, 4), discard: [], corneredUsed: false },
@@ -438,12 +439,8 @@
 
         const card = ownerState.hand[matchIdx];
         const tpl = CARD_MAP.get(card.templateId);
-
-        // AIの簡易判断
-        const isAI =
-          (state.aiMode === 'both') ||
-          (state.aiMode === 'vs_b' && trapOwner === 'B') ||
-          (state.aiMode === 'vs_a' && trapOwner === 'A');
+        const aiMode = state.aiMode || 'both';
+        const isAI = aiMode === 'both' || (aiMode === 'vs_b' && trapOwner === 'B') || (aiMode === 'vs_a' && trapOwner === 'A');
 
         if (isAI) {
           if (ownerState.cost >= tpl.triggerCost + 1 || ownerState.life <= 2) {
@@ -469,6 +466,7 @@
 
         checkHandTrapWindow(state.activePlayer, toIdxTarget, () => {
           safeRender();
+          maybeRunAI();
         });
       }
 
@@ -542,7 +540,6 @@
         const attPower = getEffectivePower(att);
         const defInfo = getDefenseSum(defIdx);
 
-        // 同値は攻撃側のみ生存（防御側撃破）
         if (attPower >= defInfo.total) {
           addLog(`${att.name}(${cellNo(attIdx)}番地)[${attPower}] ≧ ${def.name}(${cellNo(defIdx)}番地)[合算${defInfo.total}] 撃破！`);
           state.grid[defIdx] = null;
@@ -669,6 +666,7 @@
 
       function endTurn() {
         if (state.winner || pendingTrapTrigger) return;
+        clearTimeout(aiTimer);
         state.activePlayer = opponentOf(state.activePlayer);
         if (state.activePlayer === 'A') state.turn += 1;
 
@@ -698,6 +696,7 @@
       }
 
       function maybeRunAI() {
+        clearTimeout(aiTimer);
         if (!state || state.winner || pendingTrapTrigger || pendingCycleQueue.length > 0) return;
         const aiMode = document.getElementById('select-ai-mode')?.value || 'both';
         state.aiMode = aiMode;
@@ -705,31 +704,31 @@
         const isAI = aiMode === 'both' || (aiMode === 'vs_b' && cur === 'B') || (aiMode === 'vs_a' && cur === 'A');
         if (!isAI) return;
 
-        setTimeout(() => {
-          if (!state || state.winner || pendingTrapTrigger) return;
+        aiTimer = setTimeout(() => {
+          if (!state || state.winner || pendingTrapTrigger || pendingCycleQueue.length > 0) return;
           const p = state.players[cur];
 
-          // 追い詰め効果
           if (isCornered(cur) && !p.corneredUsed) {
             executeCorneredEffect();
+            maybeRunAI();
             return;
           }
 
-          // 召喚
-          const emptyRow = cur === 'A' ? [0, 1, 2] : [9, 10, 11];
+          // 自陣の召喚枠をすべて塞がないよう中央優先＋最低1枠残し（高コスト時は例外）
+          const summonRow = cur === 'A' ? [1, 0, 2] : [10, 9, 11];
           const handUnitIdx = p.hand.findIndex((c) => {
             const tpl = CARD_MAP.get(c.templateId);
             return tpl && tpl.kind === 'unit' && (!tpl.desperate || isCornered(cur)) && p.cost >= tpl.cost;
           });
-          const freeSlot = emptyRow.find((i) => !state.grid[i]);
-          if (handUnitIdx !== -1 && freeSlot !== undefined) {
+          const freeSlot = summonRow.find((i) => !state.grid[i]);
+          const openCount = summonRow.filter((i) => !state.grid[i]).length;
+          if (handUnitIdx !== -1 && freeSlot !== undefined && (openCount >= 2 || p.cost >= 4)) {
             selectedHandIdx = handUnitIdx;
             executeSummon(freeSlot);
             maybeRunAI();
             return;
           }
 
-          // 攻撃
           for (let i = 0; i < 12; i++) {
             const u = state.grid[i];
             if (!u || u.owner !== cur || u.dull || u.attacked) continue;
@@ -751,19 +750,17 @@
             }
           }
 
-          // 移動
           for (let i = 0; i < 12; i++) {
             const moves = getMoveTargets(i);
             if (moves.length > 0) {
               const best = moves.sort((a, b) => (cur === 'A' ? toRC(b).r - toRC(a).r : toRC(a).r - toRC(b).r))[0];
               executeMove(i, best);
-              maybeRunAI();
               return;
             }
           }
 
           endTurn();
-        }, 340);
+        }, 320);
       }
 
       function render() {
@@ -779,73 +776,106 @@
           }`;
         });
 
+        // ターン＆モードバナー
         const turnBanner = document.getElementById('turn-banner');
         if (turnBanner) {
-          turnBanner.textContent = `T${state.turn} P${cur}（残移動:${state.moveRemaining} / 山札 A:${state.players.A.deck.length} B:${state.players.B.deck.length}）`;
+          turnBanner.textContent = `T${state.turn} P${cur}（残コスト ${p.cost} / 移動残 ${state.moveRemaining}）`;
         }
-
         const modeBanner = document.getElementById('mode-banner');
         if (modeBanner) {
-          const texts = {
-            move: '移動モード：自軍ユニットを選び、光る移動先（1ターン1回）をクリック。',
-            summon: '召喚モード：手札の魔物を選び、自陣最前列（A:1-3 / B:10-12番地）をクリック。',
-            attack: '攻撃モード：自軍ユニットを選び、敵ユニットまたは直接攻撃をクリック。',
-            effect: '効果モード：自軍ユニットをクリックして固有効果を発動。',
-            remove: '撤退モード：自軍ユニットをクリックして盤面から撤退。',
-          };
-          modeBanner.textContent = texts[mode] || '';
+          const desc = {
+            move: '移動モード：自軍ユニットを選び、緑色の移動先マスをクリック（1ターン1回）。',
+            summon: '召喚モード：水色の「召喚可」マス（A:1〜3番地 / B:10〜12番地）をクリック。',
+            attack: '攻撃モード：自軍ユニットを選び、赤色の敵ユニットまたは直接攻撃をクリック。',
+            effect: '効果モード：自軍ユニットをクリックして固有効果／背水効果を発動。',
+            remove: '撤退モード：自軍ユニットをクリックして盤面から撤退（召喚枠を空ける）。',
+          }[mode] || '';
+          modeBanner.textContent = desc;
+        }
+
+        // 罠発動プロンプト
+        const trapPrompt = document.getElementById('trap-prompt');
+        if (trapPrompt) {
+          if (pendingTrapTrigger) {
+            const req = pendingTrapTrigger;
+            document.getElementById('trap-prompt-text').textContent =
+              `P${req.trapOwner} の手札罠「${req.tpl.name}」（コスト-${req.tpl.triggerCost}）が ${cellNo(req.cellIdx)}番地で反応しました。発動しますか？`;
+            trapPrompt.classList.remove('hidden');
+            trapPrompt.classList.add('flex');
+          } else {
+            trapPrompt.classList.add('hidden');
+            trapPrompt.classList.remove('flex');
+          }
+        }
+
+        // 被弾ルータープロンプト
+        const cyclePrompt = document.getElementById('cycle-prompt');
+        if (cyclePrompt) {
+          if (pendingCycleQueue.length > 0) {
+            const targetP = pendingCycleQueue[0];
+            const tp = state.players[targetP];
+            document.getElementById('cycle-prompt-text').textContent = `P${targetP} 被弾ハンドサイクル（任意）：デッキ下へ戻す手札を選択`;
+            const sel = document.getElementById('select-cycle-hand');
+            sel.innerHTML = tp.hand
+              .map((c, idx) => {
+                const tpl = CARD_MAP.get(c.templateId);
+                return `<option value="${idx}">${tpl ? tpl.name : c.templateId}</option>`;
+              })
+              .join('');
+            cyclePrompt.classList.remove('hidden');
+            cyclePrompt.classList.add('flex');
+          } else {
+            cyclePrompt.classList.add('hidden');
+            cyclePrompt.classList.remove('flex');
+          }
         }
 
         // プレイヤーパネル
         const panels = document.getElementById('player-panels');
         if (panels) {
-          panels.innerHTML = '';
-          ['A', 'B'].forEach((side) => {
-            const ps = state.players[side];
-            const cfg = PLAYER_CONFIG[side];
-            const cornered = isCornered(side);
-            const div = document.createElement('div');
-            div.className = `rounded-2xl border p-3 text-xs ${
-              side === cur ? 'border-amber-400/70 bg-slate-900' : 'border-slate-800 bg-slate-900/60'
-            }`;
-            div.innerHTML = `
-              <div class="flex items-center justify-between font-extrabold">
-                <span>${cfg.name}</span>
-                <span class="rounded bg-slate-800 px-2 py-0.5 text-amber-300">残コスト ${ps.cost}</span>
-              </div>
-              <div class="mt-1.5 flex items-center justify-between text-slate-300">
-                <span>ライフ：${'♥'.repeat(Math.max(0, ps.life))} (${ps.life})</span>
-                <span>手札 ${ps.hand.length}/${HAND_LIMIT}・山札 ${ps.deck.length}</span>
-              </div>
-              <div class="mt-1 text-[10px] text-slate-400">陣形：${cfg.formationLabel}</div>
-              <div class="mt-1 text-[10px] ${cornered ? 'font-bold text-fuchsia-300' : 'text-slate-500'}">
-                ${cornered ? '追い詰め発動可！' : '追い詰め条件：ライフ2以下 or 敵+2体'} (${ps.corneredUsed ? '済' : '未'})
-              </div>
-            `;
-            panels.appendChild(div);
-          });
+          panels.innerHTML = ['A', 'B']
+            .map((pid) => {
+              const ps = state.players[pid];
+              const cfg = PLAYER_CONFIG[pid];
+              const cornered = isCornered(pid);
+              const isCur = pid === cur;
+              return `
+                <div class="rounded-2xl border p-3 text-xs ${isCur ? 'border-amber-400/70 bg-slate-900' : 'border-slate-800 bg-slate-900/60'}">
+                  <div class="flex items-center justify-between">
+                    <span class="font-extrabold text-white">${cfg.name}</span>
+                    <span class="rounded px-1.5 py-0.5 text-[10px] font-bold ${cornered ? 'bg-fuchsia-500/25 text-fuchsia-200' : 'bg-slate-800 text-slate-300'}">
+                      ${cornered ? '追い詰め中' : '通常'}
+                    </span>
+                  </div>
+                  <div class="mt-2 grid grid-cols-3 gap-1.5 text-center">
+                    <div class="rounded-lg bg-slate-950 p-1.5"><div class="text-[10px] text-slate-400">ライフ</div><div class="font-extrabold text-rose-300">${ps.life}</div></div>
+                    <div class="rounded-lg bg-slate-950 p-1.5"><div class="text-[10px] text-slate-400">コスト</div><div class="font-extrabold text-amber-300">${ps.cost}</div></div>
+                    <div class="rounded-lg bg-slate-950 p-1.5"><div class="text-[10px] text-slate-400">山札/手札</div><div class="font-extrabold text-sky-300">${ps.deck.length}/${ps.hand.length}</div></div>
+                  </div>
+                  <div class="mt-2 text-[10px] text-slate-400">${cfg.formationLabel}</div>
+                </div>
+              `;
+            })
+            .join('');
         }
 
         // 罠カタログ
-        const trapCatalog = document.getElementById('trap-catalog');
-        if (trapCatalog) {
-          trapCatalog.innerHTML = '';
-          TRAP_TEMPLATES.forEach((tpl) => {
-            const row = document.createElement('div');
-            row.className = 'rounded-lg border border-slate-800 bg-slate-950/70 px-2.5 py-1.5';
-            row.innerHTML = `
-              <div class="flex items-center justify-between font-bold text-amber-200">
-                <span>${tpl.name}</span>
-                <span class="text-[10px] text-amber-300">C${tpl.triggerCost} / ${tpl.targetCells.join(',')}番地</span>
-              </div>
-              <div class="text-[10px] text-slate-400">${tpl.desc}</div>
-            `;
-            trapCatalog.appendChild(row);
-          });
+        const catalog = document.getElementById('trap-catalog');
+        if (catalog) {
+          catalog.innerHTML = TRAP_TEMPLATES.map(
+            (t) => `<div class="rounded-lg border border-slate-800 bg-slate-950/70 p-2">
+              <div class="flex justify-between font-bold text-amber-200"><span>${t.name}</span><span>コスト ${t.triggerCost}</span></div>
+              <div class="text-[10px] text-slate-400">${t.desc}</div>
+            </div>`
+          ).join('');
         }
 
-        // 12マス盤面
+        // 12マス盤面（召喚可能エリアの視覚ハイライト付き）
         const moveTargets = selectedCell !== null ? getMoveTargets(selectedCell) : [];
+        const selectedCard = selectedHandIdx !== null ? p.hand[selectedHandIdx] : null;
+        const selectedTpl = selectedCard ? CARD_MAP.get(selectedCard.templateId) : null;
+        const showSummonZones = (mode === 'summon' || (selectedTpl && selectedTpl.kind === 'unit')) && !state.winner;
+
         const board = document.getElementById('board-grid');
         if (board) {
           board.innerHTML = '';
@@ -855,6 +885,7 @@
             const isSel = selectedCell === i;
             const isMoveT = moveTargets.includes(i);
             const isAttT = mode === 'attack' && selectedCell !== null && canAttackTarget(selectedCell, i);
+            const isSummonZone = showSummonZones && !u && (cur === 'A' ? r === 0 : r === 3);
 
             const cell = document.createElement('button');
             cell.type = 'button';
@@ -865,14 +896,17 @@
                   ? 'border-emerald-400 bg-emerald-500/15'
                   : isAttT
                     ? 'border-rose-400 bg-rose-500/20'
-                    : 'border-slate-800 bg-slate-950/80 hover:border-slate-700'
+                    : isSummonZone
+                      ? 'border-sky-400 border-dashed bg-sky-500/15 ring-1 ring-sky-400/50'
+                      : 'border-slate-800 bg-slate-950/80 hover:border-slate-700'
             }`;
 
             const defSum = u ? getDefenseSum(i).total : 0;
+            const effP = u ? getEffectivePower(u) : 0;
             cell.innerHTML = `
               <div class="flex items-center justify-between text-[10px] text-slate-400">
                 <span class="font-bold text-slate-300">${cellNo(i)}番地</span>
-                <span>${r <= 1 ? 'A陣' : 'B陣'}</span>
+                <span>${isSummonZone ? '<span class="rounded bg-sky-400/25 px-1.5 py-0.5 font-bold text-sky-200">召喚可</span>' : (r <= 1 ? 'A陣' : 'B陣')}</span>
               </div>
               ${
                 u
@@ -880,24 +914,25 @@
                     <div class="my-1">
                       <div class="flex items-center justify-between gap-1">
                         <span class="truncate text-xs font-extrabold ${u.owner === 'A' ? 'text-sky-300' : 'text-rose-300'}">${u.name}</span>
-                        <span class="rounded bg-slate-800 px-1 text-[9px] font-bold">${u.owner}</span>
+                        <span class="rounded bg-slate-800 px-1 text-[9px] font-bold text-slate-300">${u.owner}</span>
                       </div>
                       <div class="mt-1 flex flex-wrap gap-1 text-[10px]">
-                        <span class="rounded bg-slate-900 px-1.5 py-0.5 text-amber-300">攻${getEffectivePower(u)}</span>
+                        <span class="rounded bg-slate-900 px-1.5 py-0.5 text-amber-300">攻${effP}</span>
                         <span class="rounded bg-slate-900 px-1.5 py-0.5 text-fuchsia-300">合${defSum}</span>
+                        <span class="rounded bg-slate-900 px-1.5 py-0.5 text-slate-300">射${getEffectiveRange(i, u)}</span>
+                        ${u.rootedTurn ? '<span class="rounded bg-amber-900/70 px-1 py-0.5 text-amber-200">封鎖</span>' : ''}
                         ${u.blocker ? '<span class="rounded bg-sky-900/70 px-1 py-0.5 text-sky-200">盾</span>' : ''}
-                        ${u.rootedTurn ? '<span class="rounded bg-amber-900/70 px-1 py-0.5 text-amber-200">封</span>' : ''}
                         ${u.dull ? '<span class="rounded bg-slate-800 px-1 py-0.5 text-slate-400">ダル</span>' : ''}
                       </div>
                     </div>
                   `
-                  : '<div class="my-auto text-center text-[11px] text-slate-600">空き</div>'
+                  : `<div class="my-auto text-center text-[11px] ${isSummonZone ? 'font-bold text-sky-200' : 'text-slate-600'}">${isSummonZone ? 'ここへ召喚' : '空きマス'}</div>`
               }
             `;
 
             cell.addEventListener('click', () => {
               if (state.winner || pendingTrapTrigger) return;
-              if (mode === 'summon') {
+              if (mode === 'summon' || (selectedTpl && selectedTpl.kind === 'unit' && !u && (cur === 'A' ? r === 0 : r === 3))) {
                 executeSummon(i);
                 return;
               }
@@ -915,7 +950,6 @@
                   executeAttack(selectedCell, i);
                 } else if (u && u.owner === cur) {
                   selectedCell = i;
-                  if (canDirectAttackPlayer(i)) executeDirectAttack(i);
                   safeRender();
                 }
                 return;
@@ -926,8 +960,9 @@
               }
               if (mode === 'remove') {
                 if (u && u.owner === cur) {
+                  addLog(`${u.name}(${cellNo(i)}番地)が撤退`);
                   state.grid[i] = null;
-                  addLog(`${u.name}が ${cellNo(i)}番地から撤退`);
+                  if (selectedCell === i) selectedCell = null;
                   safeRender();
                 }
               }
@@ -937,108 +972,90 @@
         }
 
         // 追い詰め効果ボタン
-        const corneredInfo = document.getElementById('cornered-info');
         const corneredBtn = document.getElementById('btn-cornered-effect');
-        if (corneredInfo && corneredBtn) {
-          const canC = isCornered(cur) && !p.corneredUsed;
-          corneredInfo.textContent = `${PLAYER_CONFIG[cur].corneredLabel}（${canC ? '発動可能' : '条件未達または使用済'}）`;
-          corneredBtn.disabled = !canC;
+        const corneredInfo = document.getElementById('cornered-info');
+        const canCornered = isCornered(cur) && !p.corneredUsed && !state.winner;
+        if (corneredInfo) {
+          corneredInfo.textContent = p.corneredUsed
+            ? `P${cur} 追い詰め効果：使用済み`
+            : isCornered(cur)
+              ? `P${cur} 追い詰め効果発動可能：${PLAYER_CONFIG[cur].corneredLabel}`
+              : `P${cur} 追い詰め効果：条件未達（ライフ2以下 or 敵盤面+2差）`;
+        }
+        if (corneredBtn) {
+          corneredBtn.disabled = !canCornered;
+          corneredBtn.textContent = cur === 'A' ? '背水号令を発動' : '逆転の狼煙を発動';
         }
 
-        // 手札
+        // 手札一覧
         const handTitle = document.getElementById('hand-title');
+        if (handTitle) handTitle.textContent = `手札（P${cur}・${p.hand.length}/${HAND_LIMIT}枚）`;
         const handList = document.getElementById('hand-list');
-        if (handTitle) handTitle.textContent = `P${cur} 手札（${p.hand.length}/${HAND_LIMIT}）`;
         if (handList) {
           handList.innerHTML = '';
           p.hand.forEach((card, idx) => {
             const tpl = CARD_MAP.get(card.templateId);
             if (!tpl) return;
-            const isTrap = tpl.kind === 'trap';
-            const isSel = !isTrap && selectedHandIdx === idx;
+            const isSel = selectedHandIdx === idx;
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = `rounded-xl border p-2 text-left text-xs transition ${
               isSel ? 'border-amber-400 bg-amber-400/15' : 'border-slate-800 bg-slate-900/80 hover:border-slate-700'
             }`;
-            btn.innerHTML = `
-              <div class="flex items-center justify-between font-bold">
-                <span class="${isTrap ? 'text-amber-300' : 'text-sky-200'}">${tpl.name}</span>
-                <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px]">${isTrap ? `罠 C${tpl.triggerCost}` : `C${tpl.cost} / P${tpl.power}`}</span>
-              </div>
-              <div class="mt-0.5 text-[10px] text-slate-400">${isTrap ? tpl.desc : `${tpl.effectName}：${tpl.effectDesc}`}</div>
-            `;
-            btn.addEventListener('click', () => {
-              if (isTrap) {
-                showToast('罠は手札に秘匿され、相手が対象番地へ移動した際に任意発動できます');
-                return;
-              }
-              selectedHandIdx = idx;
-              mode = 'summon';
-              safeRender();
-            });
+            if (tpl.kind === 'unit') {
+              btn.innerHTML = `
+                <div class="flex items-center justify-between font-bold text-white">
+                  <span>${tpl.name}${tpl.desperate ? ' <span class="text-fuchsia-300">[背水]</span>' : ''}</span>
+                  <span class="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-200">コスト ${tpl.cost}</span>
+                </div>
+                <div class="mt-0.5 text-[10px] text-slate-400">攻${tpl.power} / 射${tpl.range} / ${tpl.effectName}：${tpl.effectDesc}</div>
+              `;
+              btn.addEventListener('click', () => {
+                selectedHandIdx = idx;
+                mode = 'summon';
+                safeRender();
+              });
+            } else {
+              btn.innerHTML = `
+                <div class="flex items-center justify-between font-bold text-amber-200">
+                  <span>[罠] ${tpl.name}</span>
+                  <span class="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-200">発動コスト ${tpl.triggerCost}</span>
+                </div>
+                <div class="mt-0.5 text-[10px] text-slate-400">${tpl.desc}</div>
+              `;
+              btn.addEventListener('click', () => {
+                showToast('手札罠は相手ユニットが対象番地へ移動した時に任意発動できます');
+              });
+            }
             handList.appendChild(btn);
           });
         }
 
-        // 罠プロンプト
-        const trapPrompt = document.getElementById('trap-prompt');
-        const trapPromptText = document.getElementById('trap-prompt-text');
-        if (trapPrompt && trapPromptText) {
-          if (pendingTrapTrigger) {
-            const req = pendingTrapTrigger;
-            trapPrompt.classList.remove('hidden');
-            trapPromptText.textContent = `P${req.trapOwner}：相手が${cellNo(req.cellIdx)}番地へ移動！手札罠「${req.tpl.name}」（消費コスト${req.tpl.triggerCost}）を発動しますか？`;
-          } else {
-            trapPrompt.classList.add('hidden');
-          }
-        }
-
-        // 被弾サイクルプロンプト
-        const cyclePrompt = document.getElementById('cycle-prompt');
-        const cycleText = document.getElementById('cycle-prompt-text');
-        const cycleSel = document.getElementById('select-cycle-hand');
-        if (cyclePrompt && cycleText && cycleSel) {
-          const targetP = pendingCycleQueue[0];
-          if (targetP && !state.winner) {
-            const tp = state.players[targetP];
-            cyclePrompt.classList.remove('hidden');
-            cycleText.textContent = `被弾ルーター（P${targetP}）：手札1枚を山札の下へ戻し、上から1枚引きますか？`;
-            cycleSel.innerHTML = '';
-            tp.hand.forEach((c, i) => {
-              const tpl = CARD_MAP.get(c.templateId);
-              const opt = document.createElement('option');
-              opt.value = String(i);
-              opt.textContent = tpl ? tpl.name : c.templateId;
-              cycleSel.appendChild(opt);
-            });
-          } else {
-            cyclePrompt.classList.add('hidden');
-          }
-        }
-
-        // プレビュー
+        // 戦闘プレビュー
         const preview = document.getElementById('combat-preview');
         if (preview) {
           if (selectedCell !== null && state.grid[selectedCell]) {
             const u = state.grid[selectedCell];
-            preview.textContent = `選択中：${u.name}（${cellNo(selectedCell)}番地 / 攻${getEffectivePower(u)} / 合算${getDefenseSum(selectedCell).total} / ${u.effectName}：${u.effectDesc}）`;
+            const canDirect = canDirectAttackPlayer(selectedCell);
+            preview.innerHTML = `選択中：<strong>${u.name}</strong>（${cellNo(selectedCell)}番地・攻${getEffectivePower(u)}）` +
+              (canDirect ? ` — <button id="btn-direct-atk" class="ml-2 rounded bg-rose-500 px-2 py-0.5 font-bold text-white">直接攻撃！</button>` : '');
+            document.getElementById('btn-direct-atk')?.addEventListener('click', () => executeDirectAttack(selectedCell));
           } else {
-            preview.textContent = 'ユニットを選択するとステータス・効果が表示されます。';
+            preview.textContent = '対象を選択すると合算・勝敗プレビューが表示されます。';
           }
         }
 
-        // ログ＆勝敗
-        const logList = document.getElementById('log-list');
-        if (logList) {
-          logList.innerHTML = state.logs.map((l) => `<div class="rounded bg-slate-950/70 px-2 py-1">${l}</div>`).join('');
-        }
+        // ログ＆勝者バッジ
         const badge = document.getElementById('winner-badge');
         if (badge) {
           badge.textContent = state.winner ? `勝者：P${state.winner}` : '進行中';
           badge.className = `rounded-md px-2 py-0.5 text-[10px] font-bold ${
             state.winner ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300'
           }`;
+        }
+        const logList = document.getElementById('log-list');
+        if (logList) {
+          logList.innerHTML = state.logs.map((l) => `<div class="rounded-lg bg-slate-950/70 px-2.5 py-1.5">${l}</div>`).join('');
         }
       }
 
@@ -1047,7 +1064,6 @@
           render();
         } catch (err) {
           console.error('Render error:', err);
-          showToast('描画エラーが発生しました。');
         }
       }
 
@@ -1055,34 +1071,40 @@
       document.querySelectorAll('.mode-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           mode = btn.dataset.mode;
+          if (mode !== 'summon') selectedHandIdx = null;
           safeRender();
         });
       });
 
       document.getElementById('btn-reset')?.addEventListener('click', () => {
+        clearTimeout(aiTimer);
         state = createInitialState();
         safeRender();
         maybeRunAI();
       });
 
-      document.getElementById('btn-end-turn')?.addEventListener('click', endTurn);
-      document.getElementById('btn-cornered-effect')?.addEventListener('click', executeCorneredEffect);
+      document.getElementById('btn-end-turn')?.addEventListener('click', () => endTurn());
+      document.getElementById('btn-cornered-effect')?.addEventListener('click', () => executeCorneredEffect());
+
+      document.getElementById('select-ai-mode')?.addEventListener('change', (e) => {
+        if (!state) return;
+        state.aiMode = e.target.value;
+        maybeRunAI();
+      });
 
       document.getElementById('btn-trap-trigger')?.addEventListener('click', () => {
         if (!pendingTrapTrigger) return;
         const req = pendingTrapTrigger;
         pendingTrapTrigger = null;
         applyTrapEffect(req);
-        req.resumeFn();
-        safeRender();
+        if (typeof req.resumeFn === 'function') req.resumeFn();
       });
 
       document.getElementById('btn-trap-pass')?.addEventListener('click', () => {
         if (!pendingTrapTrigger) return;
         const req = pendingTrapTrigger;
         pendingTrapTrigger = null;
-        req.resumeFn();
-        safeRender();
+        if (typeof req.resumeFn === 'function') req.resumeFn();
       });
 
       document.getElementById('btn-cycle-confirm')?.addEventListener('click', () => {
@@ -1098,18 +1120,19 @@
           addLog(`P${targetP} が被弾ルーターで手札を1枚入れ替え`);
         }
         safeRender();
+        maybeRunAI();
       });
 
       document.getElementById('btn-cycle-skip')?.addEventListener('click', () => {
         pendingCycleQueue.shift();
         safeRender();
-      });
-
-      window.addEventListener('DOMContentLoaded', () => {
-        state = createInitialState();
-        safeRender();
         maybeRunAI();
       });
+
+      // 初期起動
+      state = createInitialState();
+      safeRender();
+      maybeRunAI();
     })();
   </script>
 </body>
